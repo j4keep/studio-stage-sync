@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  ArrowUpRight,
   BadgePercent,
   BookOpen,
   BriefcaseBusiness,
@@ -15,6 +16,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSafetyBalance } from "@/hooks/useSafetyBalance";
+import booksArt from "@/assets/explore-v6/books.svg";
+import opportunitiesArt from "@/assets/explore-v5/opportunities.png";
+import helpArt from "@/assets/explore-v2/local-help.png";
+import marketplaceArt from "@/assets/explore-v5/marketplace.png";
+import radioArt from "@/assets/explore-v2/radio.png";
+import wellnessArt from "@/assets/explore-v2/wellness.png";
+import gamesArt from "@/assets/explore-v4/games.png";
+import circleArt from "@/assets/explore-v4/connections.png";
+import dealsArt from "@/assets/explore-v2/deals.png";
 
 type ExploreItem = {
   id: string;
@@ -22,6 +32,7 @@ type ExploreItem = {
   subtitle: string;
   route?: string;
   icon: LucideIcon;
+  artwork: string;
   surface: string;
   iconSurface: string;
   iconColor: string;
@@ -31,6 +42,7 @@ type ExploreItem = {
 
 const FEATURED_DEAL_ITEM: ExploreItem = {
   id: "deals",
+  artwork: dealsArt,
   label: "Deals",
   subtitle: "Local savings & limited offers",
   route: "/deals",
@@ -44,6 +56,7 @@ const FEATURED_DEAL_ITEM: ExploreItem = {
 const EXPLORE_ITEMS: ExploreItem[] = [
   {
     id: "books",
+    artwork: booksArt,
     label: "Books",
     subtitle: "Read, discover & share stories",
     route: "/books",
@@ -55,6 +68,7 @@ const EXPLORE_ITEMS: ExploreItem[] = [
   },
   {
     id: "careers",
+    artwork: opportunitiesArt,
     label: "Opportunities",
     subtitle: "Jobs, internships & new paths",
     route: "/jobs",
@@ -66,6 +80,7 @@ const EXPLORE_ITEMS: ExploreItem[] = [
   },
   {
     id: "local-help",
+    artwork: helpArt,
     label: "Local Help",
     subtitle: "Find trusted people and services near you",
     route: "/local-help",
@@ -77,6 +92,7 @@ const EXPLORE_ITEMS: ExploreItem[] = [
   },
   {
     id: "marketplace",
+    artwork: marketplaceArt,
     label: "Marketplace",
     subtitle: "Buy, sell & discover nearby",
     route: "/marketplace",
@@ -88,6 +104,7 @@ const EXPLORE_ITEMS: ExploreItem[] = [
   },
   {
     id: "radio",
+    artwork: radioArt,
     label: "Radio",
     subtitle: "Listen, vibe & discover music",
     route: "/radio",
@@ -99,6 +116,7 @@ const EXPLORE_ITEMS: ExploreItem[] = [
   },
   {
     id: "wellness",
+    artwork: wellnessArt,
     label: "Wellness",
     subtitle: "Move, breathe & feel better",
     route: "/wellness",
@@ -110,6 +128,7 @@ const EXPLORE_ITEMS: ExploreItem[] = [
   },
   {
     id: "games",
+    artwork: gamesArt,
     label: "Games",
     subtitle: "Play solo or together",
     route: "/games",
@@ -121,6 +140,7 @@ const EXPLORE_ITEMS: ExploreItem[] = [
   },
   {
     id: "circle",
+    artwork: circleArt,
     label: "My Circle",
     subtitle: "Your people, groups & community",
     route: "/circle",
@@ -269,23 +289,22 @@ export default function ExplorePage() {
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-10 pt-4 lg:max-w-none lg:px-6 lg:pb-14 lg:pt-6">
         {!query && (
-          <section className="mb-5">
+          <section className="mb-6">
             <button
               type="button"
               onClick={() => navigate("/deals")}
-              className="flex w-full items-center gap-4 rounded-[22px] border border-border/70 bg-card px-4 py-4 text-left shadow-sm transition hover:shadow-md active:scale-[0.99]"
+              className="group relative flex min-h-[124px] w-full overflow-hidden rounded-[24px] bg-gradient-to-br from-amber-300 via-yellow-200 to-orange-200 p-5 text-left text-slate-900 shadow-sm ring-1 ring-amber-500/20 transition hover:shadow-md active:scale-[0.99] dark:from-amber-800 dark:via-amber-700 dark:to-orange-900 dark:text-white"
               aria-label="Open Deals"
             >
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 shadow-inner dark:bg-amber-900/60 dark:text-amber-300">
-                <BadgePercent className="h-7 w-7" strokeWidth={2.15} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[16px] font-bold tracking-tight text-foreground">Deals</p>
-                <p className="mt-0.5 text-[12px] font-medium leading-relaxed text-muted-foreground">
-                  Local savings & limited offers near you.
-                </p>
-              </div>
-              <span className="text-lg font-semibold text-muted-foreground">›</span>
+              <span className="relative z-10 max-w-[58%]">
+                <span className="block text-[12px] font-bold uppercase tracking-[0.14em] opacity-75">Featured</span>
+                <span className="mt-1 block text-[23px] font-extrabold tracking-tight">Deals</span>
+                <span className="mt-1 block text-[12px] font-medium leading-4">Savings and offers near you</span>
+              </span>
+              <img src={dealsArt} alt="" loading="lazy" className="pointer-events-none absolute bottom-[-25px] right-2 h-[145px] w-[48%] object-contain drop-shadow-md" />
+              <span className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 text-slate-900 shadow-sm">
+                <ArrowUpRight className="h-4 w-4" />
+              </span>
             </button>
           </section>
         )}
@@ -299,7 +318,7 @@ export default function ExplorePage() {
               <p className="mt-0.5 text-[12px] font-medium text-muted-foreground">
                 {query
                   ? `${filteredItems.length} ${filteredItems.length === 1 ? "result" : "results"}`
-                  : "Quick access to the main areas of YAJ."}
+                  : "Tap a department to explore."}
               </p>
             </div>
             {!query && <p className="shrink-0 text-[11px] font-medium text-muted-foreground">Hold to reorder</p>}
@@ -320,22 +339,27 @@ export default function ExplorePage() {
                     onPointerCancel={endDrag}
                     onContextMenu={(e) => e.preventDefault()}
                     onClick={handleClick(item)}
-                    className={`group min-h-[154px] select-none rounded-[20px] border border-border/70 ${item.surface} p-3.5 text-left shadow-sm transition lg:min-h-[170px] lg:p-4 ${
+                    className={`group relative isolate min-h-[182px] select-none overflow-hidden rounded-[22px] border border-black/5 ${item.surface} p-3.5 text-left shadow-sm transition sm:min-h-[205px] lg:min-h-[218px] lg:p-4 ${
                       dragId === item.id
                         ? "z-10 scale-[1.035] opacity-95 shadow-lg"
                         : "hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985]"
                     }`}
                     aria-label={`Open ${item.label}`}
                   >
-                    <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${item.iconSurface} ${item.iconColor} shadow-sm ring-1 ring-black/5 dark:ring-white/5`}>
-                      <Icon className="h-6 w-6" strokeWidth={2.2} />
-                    </div>
-                    <div className="mt-4">
-                      <p className="text-[15px] font-bold leading-tight tracking-[-0.015em] text-foreground">{item.label}</p>
-                      <p className="mt-1.5 line-clamp-2 text-[11.5px] font-medium leading-[1.4] text-muted-foreground">
-                        {item.subtitle}
-                      </p>
-                    </div>
+                    <span className="relative z-10 block max-w-[78%] text-[17px] font-extrabold leading-tight tracking-tight text-slate-900 dark:text-slate-50 sm:text-[19px]">
+                      {item.label}
+                    </span>
+                    <span className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/75 text-slate-900 shadow-sm transition group-hover:translate-x-0.5 dark:bg-slate-900/60 dark:text-white">
+                      <ArrowUpRight className="h-4 w-4" strokeWidth={2.3} />
+                    </span>
+                    <img
+                      src={item.artwork}
+                      alt=""
+                      loading="lazy"
+                      draggable={false}
+                      className="pointer-events-none absolute bottom-[-12px] right-[-9px] z-0 h-[76%] w-[94%] object-contain object-bottom drop-shadow-md transition-transform duration-300 group-hover:scale-[1.04]"
+                    />
+
                   </button>
                 );
               })}
