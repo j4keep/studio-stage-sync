@@ -327,7 +327,6 @@ export default function ExplorePage() {
           {filteredItems.length ? (
             <div ref={gridRef} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {filteredItems.map((item) => {
-                const Icon = item.icon;
                 return (
                   <button
                     key={item.id}
