@@ -7,10 +7,26 @@ const scope = (title: string, description = "", category = "cleaning") => ({
 });
 
 describe("photo-assisted gig pricing", () => {
-  it("shows a referenced range for AI-recognized vehicle interior detailing with no written notes", () => {
+  it("separates car carpet shampooing from full vehicle detailing", () => {
     const result = getIndicativeGigPrice(scope("Vehicle floor mat cleaning", "Vacuum and scrub floor mats, shampoo carpet"));
-    expect(result).toMatchObject({ min: 150, max: 350, label: "Vehicle interior detailing" });
-    expect(result?.source).toContain("housecallpro.com");
+    expect(result).toMatchObject({ min: 70, max: 175, label: "Vehicle carpet and mat shampoo/extraction · per vehicle" });
+  });
+  it("prices a 2018 Chevrolet Impala vacuum-only task as a simple service", () => {
+    const ai = scope("Basic carpet vacuum", "Straightforward vacuuming of carpets and floor mats of a 2018 Chevy Impala; dry leaves and dirt in footwells.");
+    expect(getIndicativeGigPrice(ai)).toMatchObject({ min: 25, max: 75, label: "Basic vehicle interior vacuum · per vehicle" });
+  });
+  it("does not turn a basic car carpet cleaning request into full detailing", () => {
+    const ai = scope("Full vehicle interior detail", "Shampoo upholstery and deep detail dashboard, mats and seats.");
+    expect(getIndicativeGigPrice(ai, "I need my car carpet clean")).toMatchObject({
+      min: 25, max: 75, label: "Basic vehicle interior vacuum · per vehicle",
+    });
+  });
+  it("requires explicit detailing scope for $150-$350 price tier", () => {
+    const result = getIndicativeGigPrice(scope("Full vehicle interior detailing", "Complete interior detailing, wash dashboard and vacuum all floors."));
+    expect(result).toMatchObject({ min: 150, max: 350, label: "Full vehicle interior detailing · per vehicle" });
+  });
+  it("does not automatically treat an ambiguous car cleaning as premium detailing", () => {
+    expect(getIndicativeGigPrice(scope("Clean my car", "I need my car clean"))).toBeNull();
   });
   it("prices only the outside wash, not a full detail, even when AI adds inside cleaning", () => {
     const ai = scope("Full vehicle detailing", "Wash and vacuum inside and outside of the car");
