@@ -69,16 +69,49 @@ export function getIndicativeGigPrice(
       limitations: `${areaNote} Assumes mowing, routine trimming/edging and blowing hard surfaces. ${overgrown ? "Overgrown or first-cut work can require an extra charge. " : ""}Pricing depends on grass height, obstacles, slopes, equipment access, frequency and local contractor minimums. Not a site-specific quote.`,
     };
   }
-  // Specific job intent outranks generic labels.
-  const automotive = /\b(?:car|cars|vehicle|automobile|auto|truck|suv|floor\s*mats?|footwell|carpet\s*mats?)\b/i.test(description);
-  const interior = /\b(?:detail(?:ing)?|vacuum(?:ing)?|wash(?:ing)?|clean(?:ing)?|scrub(?:bing)?|shampoo(?:ing)?|interior|floor\s*mats?|footwell)\b/i.test(description);
-  if (automotive && interior && !/radio|stereo|head\s*unit|back\s*up camera/i.test(description)) {
-    return {
-      min: 150, max: 350, label: "Vehicle interior detailing",
-      basis: "2026 U.S. published interior-detailing price guide",
-      source: "https://www.housecallpro.com/resources/how-much-to-charge-for-car-detailing/",
-      limitations: "A full interior detail is used as a comparison, not a quote for the exact floor-mat job. Mat-only cleaning may cost less. Vehicle size, stains, mobile travel, and supplies can change the price.",
-    };
+  // Service tiers are mutually exclusive. Never use an expensive full-service
+  // benchmark merely because a small job happens inside a vehicle.
+  const automotive = /\b(?:car|cars|vehicle|automobile|auto|truck|suv|impala|sedan|floor\s*mats?|footwell|carpet\s*mats?)\b/i.test(description);
+  const audioInstall = /\b(?:radio|stereo|head\s*unit|back\s*up camera|backup\s*camera|carplay)\b/i.test(description);
+  if (automotive && !audioInstall) {
+    const vacuumOnly = /\b(?:vacuum|vacuuming|hoover)\b/i.test(description);
+    const carpetOrMats = /\b(?:carpet|floor\s*mats?|footwell|seats?)\b/i.test(description);
+    const extraction = /\b(?:shampoo|steam|extract(?:ion)?|deep\s*clean|stain\s*remov|pet\s*odor|mold\s*remov)\b/i.test(description);
+    const premiumDetail = /\b(?:full\s*(?:interior\s*)?detail(?:ing)?|complete\s*(?:interior\s*)?detail(?:ing)?|professional\s*interior\s*detail(?:ing)?|interior\s*restoration)\b/i.test(description);
+    const basicOnly = /\b(?:basic|simple|quick|light|just|only|straightforward)\b/i.test(description);
+
+    // Do not escalate 'clean my car carpet' or 'basic carpet vacuum' to
+    // shampooing or detailing. Those require an explicit customer request.
+    if ((vacuumOnly || carpetOrMats) && !extraction && !premiumDetail) {
+      return {
+        min: 25, max: 75,
+        label: "Basic vehicle interior vacuum · per vehicle",
+        basis: "2026 published vacuum-only service menus and basic express-interior packages",
+        source: "https://www.tidycar.com/car-interior-detailing-services/",
+        limitations: "Planning range for vacuuming dry debris from carpets, floor mats and footwells. No shampooing, stain extraction, upholstery restoration or full detailing. Independent vacuum-only add-ons may be cheaper; travel or heavy debris can increase a hired worker's minimum.",
+      };
+    }
+    if (extraction && (carpetOrMats || vacuumOnly) && !premiumDetail) {
+      return {
+        min: 70, max: 175,
+        label: "Vehicle carpet and mat shampoo/extraction · per vehicle",
+        basis: "2026 published interior-cleaning base services plus carpet/mat extraction add-on ranges",
+        source: "https://www.tidycar.com/car-interior-detailing-services/",
+        limitations: "Planning range for shampooing or extracting carpets and mats only, not full interior detailing. Number of mats, stain severity, drying time and a provider's service minimum can change the price.",
+      };
+    }
+    if (premiumDetail) {
+      return {
+        min: 150, max: 350,
+        label: "Full vehicle interior detailing · per vehicle",
+        basis: "2026 published full interior-detailing service guide",
+        source: "https://www.servicevin.com/car-owners/car-detailing-prices",
+        limitations: "Full interior package, including more than vacuuming. Only applies when full detailing is explicitly requested; confirm included shampoo, upholstery, glass and trim services.",
+      };
+    }
+    // Generic 'clean my car' is ambiguous and cannot justify a full-detail
+    // price. If user specified a basic wash, the exterior rule already ran.
+    if (basicOnly) return null;
   }
   if (/\b(?:mount|install|hang)\b.{0,40}\b(?:tv|television)\b|\b(?:tv|television)\b.{0,40}\b(?:mount|install|hang)\b/i.test(description)) {
     return {
