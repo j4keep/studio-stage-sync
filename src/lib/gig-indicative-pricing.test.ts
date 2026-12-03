@@ -18,6 +18,17 @@ describe("photo-assisted gig pricing", () => {
       min: 20, max: 60, label: "Basic exterior hand car wash · per vehicle",
     });
   });
+  it("uses basic car wash from the user's title when AI adds an SUV interior detail", () => {
+    const ai = scope("Standard Interior and Exterior Car Wash for SUV",
+      "Need a basic wash and detail of a mid-size SUV. Hand-washing the exterior body, vacuuming seats, wiping dashboard and interior windows.");
+    expect(getIndicativeGigPrice(ai, "I need a basic Car Wash")).toMatchObject({
+      min: 20, max: 60, label: "Basic exterior hand car wash · per vehicle",
+    });
+  });
+  it("recognizes a bare basic car wash request even if no description is filled in", () => {
+    const ai = scope("I need a basic Car Wash", "");
+    expect(getIndicativeGigPrice(ai)).toMatchObject({ min: 20, max: 60 });
+  });
   it("handles the exact natural-language exterior car wash requests", () => {
     const ai = scope("Car wash", "Wash the car");
     expect(getIndicativeGigPrice(ai, "Wash just outside of the car")?.max).toBe(60);
