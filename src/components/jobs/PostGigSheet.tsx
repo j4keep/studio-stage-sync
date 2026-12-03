@@ -198,7 +198,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     }
   };
 
-  const addPhotos = async (files: FileList | null) => {
+  const addPhotos = async (files: FileList | null, estimateAfterCapture = false) => {
     if (!files || !files.length) return;
     const remaining = MAX_GIG_PHOTOS - photos.length;
     if (remaining <= 0) {
@@ -213,6 +213,11 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     setVideoFrames([]);
     setMeasurePhotoIndex(null);
     setPhotos((p) => [...p, ...added]);
+    // Snap photo should immediately create a preliminary AI scope and price when
+    // a recognized service has a pricing reference; upload remains manual.
+    if (estimateAfterCapture) {
+      await analyze([...photos, ...added].map((p) => p.preview));
+    }
   };
 
   const addEstimateVideo = async (file: File | undefined) => {
@@ -251,8 +256,9 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     return out;
   };
 
-  const analyze = async () => {
-    if (!photos.length && !videoFrames.length && !form.description.trim() && !form.title.trim()) {
+  const analyze = async (imageOverride?: string[]) => {
+    const currentImages = imageOverride ?? photos.map((p) => p.preview);
+    if (!currentImages.length && !videoFrames.length && !form.description.trim() && !form.title.trim()) {
       toast.error("Describe the work or attach a photo/video first");
       return;
     }
@@ -263,7 +269,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     setAcceptedAiBudget(false);
     setShowConcrete(false);
     try {
-      const r = await analyzeGigPhotos([...photos.map((p) => p.preview), ...videoFrames], [form.title, form.description, form.location ? `Location: ${form.location}` : ""].filter(Boolean).join("\n"));
+      const r = await analyzeGigPhotos([...currentImages, ...videoFrames], [form.title, form.description, form.location ? `Location: ${form.location}` : ""].filter(Boolean).join("\n"));
       if (analysisVersion !== analysisVersionRef.current) return;
       setAiReport(r);
       setAcceptedAiBudget(false);
@@ -416,7 +422,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
               accept="image/*"
               multiple
               className="hidden"
-              onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }}
+              onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }}
             />
             <input
               ref={cameraRef}
@@ -424,7 +430,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
               accept="image/*"
               capture="environment"
               className="hidden"
-              onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }}
+              onChange={(e) => { void addPhotos(e.target.files, true); e.target.value = ""; }}
             />
             <button
               onClick={() => cameraRef.current?.click()}
@@ -444,7 +450,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
             </button>
             <button
               type="button"
-              onClick={analyze}
+              onClick={() => void analyze()}
               disabled={analyzing || (!photos.length && !videoFrames.length && !form.title.trim() && !form.description.trim())}
               className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
             >
