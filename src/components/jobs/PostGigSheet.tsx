@@ -524,7 +524,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
                 </section>
               ) : (
                 <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-xs">
-                  <strong>Price requires more project details.</strong> YAJ identified the task but has no supported price range for this specific service yet. Add the job location and scope for a better assessment; do not treat a made-up price as a quote.
+                  <strong>Published price benchmark unavailable for this service.</strong> YAJ recognized the requested work, but the pricing catalog does not yet cover it. More description alone will not fix missing market data. You can enter your own budget or compare local provider quotes; YAJ will not invent a price.
                 </div>
               )}
               <GigEstimateDetails result={aiReport} />
