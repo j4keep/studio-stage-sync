@@ -23,12 +23,13 @@ export function getIndicativeGigPrice(
 
   // An exterior-only wash is a different product from detailing. Handle it
   // BEFORE broad vehicle/interior rules, using the poster's own scope first.
-  const exteriorWash = /\\b(?:outside|exterior|outer|body)\\b.{0,55}\\b(?:car|vehicle|truck|suv)\\b|\\b(?:car|vehicle|truck|suv)\\b.{0,55}\\b(?:outside|exterior|outer|body)\\b|\\b(?:car|vehicle|truck|suv)\\s*wash\\b|\\bwash\\s*(?:my|the|a|an)?\\s*(?:car|vehicle|truck|suv)\\b/i;
-  const exteriorOnly = /\\b(?:outside\\s*only|exterior\\s*only|just\\s*(?:the\\s*)?(?:outside|exterior)|only\\s*(?:the\\s*)?(?:outside|exterior)|no\\s*(?:interior|inside)|without\\s*(?:interior|inside)|basic\\s*(?:exterior|outside)\\s*wash)\\b/i;
-  const fullDetail = /\\b(?:full\\s*detail(?:ing)?|complete\\s*detail(?:ing)?|interior\\s*(?:and|&)\\s*exterior|inside\\s*(?:and|&)\\s*outside|wax(?:ing)?|paint\\s*correction|clay\\s*bar|ceramic\\s*coat(?:ing)?)\\b/i;
-  if (exteriorWash.test(description) && (exteriorOnly.test(description) || !fullDetail.test(description))) {
-    const automatic = /\\b(?:automatic|automated|touchless|drive[- ]through|tunnel|car\\s*wash\\s*machine)\\b/i.test(description);
-    const mobile = /\\b(?:mobile|at\\s*(?:my|the)\\s*(?:home|house|driveway)|come\\s*to\\s*(?:my|the)\\s*(?:home|house|driveway)|on[- ]site)\\b/i.test(description);
+  const exteriorWash = /\b(?:outside|exterior|outer|body)\b.{0,55}\b(?:car|vehicle|truck|suv)\b|\b(?:car|vehicle|truck|suv)\b.{0,55}\b(?:outside|exterior|outer|body)\b|\b(?:car|vehicle|truck|suv)\s*wash\b|\bwash\s*(?:my|the|a|an)?\s*(?:car|vehicle|truck|suv)\b/i;
+  const exteriorOnly = /\b(?:outside\s*only|exterior\s*only|just\s*(?:the\s*)?(?:outside|exterior)|only\s*(?:the\s*)?(?:outside|exterior)|no\s*(?:interior|inside)|without\s*(?:interior|inside)|basic\s*(?:exterior|outside)\s*wash)\b/i;
+  const basicWash = /\b(?:basic|simple|regular|standard|quick|just|only)\b.{0,30}\b(?:car|vehicle|truck|suv)\s*wash\b|\b(?:car|vehicle|truck|suv)\s*wash\b.{0,25}\b(?:basic|simple|regular|standard|quick|just|only)\b/i;
+  const fullDetail = /\b(?:full\s*detail(?:ing)?|complete\s*detail(?:ing)?|interior\s*(?:and|&)\s*exterior|inside\s*(?:and|&)\s*outside|wax(?:ing)?|paint\s*correction|clay\s*bar|ceramic\s*coat(?:ing)?)\b/i;
+  if (exteriorWash.test(description) && (exteriorOnly.test(description) || basicWash.test(description) || !fullDetail.test(description))) {
+    const automatic = /\b(?:automatic|automated|touchless|drive[- ]through|tunnel|car\s*wash\s*machine)\b/i.test(description);
+    const mobile = /\b(?:mobile|at\s*(?:my|the)\s*(?:home|house|driveway)|come\s*to\s*(?:my|the)\s*(?:home|house|driveway)|on[- ]site)\b/i.test(description);
     if (automatic) {
       return { min: 10, max: 30, label: "Basic automated exterior car wash · per vehicle",
         basis: "2026 U.S. car-wash posted-price survey",
