@@ -15,7 +15,37 @@ export function getIndicativeGigPrice(
   result: Pick<GigAiResult, "title" | "description" | "category" | "estimated_hours" | "budget_min" | "budget_max" | "cost_basis">,
   posterNotes = "",
 ): IndicativeGigPrice | null {
-  const description = [posterNotes, result.title, result.description].filter(Boolean).join(" ").toLowerCase();
+  // Explicit poster instructions outrank optional AI-generated wording, which can
+  // include unrelated details or turn a simple wash into a full detail.
+  const userScope = posterNotes.trim().toLowerCase();
+  const aiScope = [result.title, result.description].filter(Boolean).join(" ").toLowerCase();
+  const description = userScope || aiScope;
+
+  // An exterior-only wash is a different product from detailing. Handle it
+  // BEFORE broad vehicle/interior rules, using the poster's own scope first.
+  const exteriorWash = /\\b(?:outside|exterior|outer|body)\\b.{0,55}\\b(?:car|vehicle|truck|suv)\\b|\\b(?:car|vehicle|truck|suv)\\b.{0,55}\\b(?:outside|exterior|outer|body)\\b|\\b(?:car|vehicle|truck|suv)\\s*wash\\b|\\bwash\\s*(?:my|the|a|an)?\\s*(?:car|vehicle|truck|suv)\\b/i;
+  const exteriorOnly = /\\b(?:outside\\s*only|exterior\\s*only|just\\s*(?:the\\s*)?(?:outside|exterior)|only\\s*(?:the\\s*)?(?:outside|exterior)|no\\s*(?:interior|inside)|without\\s*(?:interior|inside)|basic\\s*(?:exterior|outside)\\s*wash)\\b/i;
+  const fullDetail = /\\b(?:full\\s*detail(?:ing)?|complete\\s*detail(?:ing)?|interior\\s*(?:and|&)\\s*exterior|inside\\s*(?:and|&)\\s*outside|wax(?:ing)?|paint\\s*correction|clay\\s*bar|ceramic\\s*coat(?:ing)?)\\b/i;
+  if (exteriorWash.test(description) && (exteriorOnly.test(description) || !fullDetail.test(description))) {
+    const automatic = /\\b(?:automatic|automated|touchless|drive[- ]through|tunnel|car\\s*wash\\s*machine)\\b/i.test(description);
+    const mobile = /\\b(?:mobile|at\\s*(?:my|the)\\s*(?:home|house|driveway)|come\\s*to\\s*(?:my|the)\\s*(?:home|house|driveway)|on[- ]site)\\b/i.test(description);
+    if (automatic) {
+      return { min: 10, max: 30, label: "Basic automated exterior car wash · per vehicle",
+        basis: "2026 U.S. car-wash posted-price survey",
+        source: "https://cleancarwashla.org/guides/how-much-is-a-car-wash",
+        limitations: "Comparison for using an automatic or touchless wash facility, not payment for a person hired through YAJ. No interior detailing or wax package included." };
+    }
+    if (mobile) {
+      return { min: 40, max: 90, label: "Basic mobile exterior hand wash · per vehicle",
+        basis: "2026 published mobile exterior wash starting prices and car wash guides",
+        source: "https://washrmobile.com/pricing/",
+        limitations: "Preliminary service budget, not a local quote. A worker traveling to you generally costs more than an automatic wash. Assumes a basic exterior wash only; verify mobile minimums, vehicle size and water access. Automatic washes commonly cost $10–$30." };
+    }
+    return { min: 20, max: 60, label: "Basic exterior hand car wash · per vehicle",
+      basis: "2026 U.S. published hand-wash and wash-service price guides",
+      source: "https://cleancarwashla.org/guides/how-much-is-a-car-wash",
+      limitations: "Basic exterior wash only—no interior detailing, waxing or paint correction. Automatic wash prices are often $10–$30; a hired hand wash or on-site service may cost more. Specify whether the worker must travel to you for a tighter estimate." };
+  }
   // Mowing is a visit-based service. Do not treat total property area as verified
   // mowable turf, and avoid a deceptively exact square-foot-based price.
   const lawnMowing = /\b(?:mow(?:ing|ed)?|lawn\s*(?:care|cut|mow|maintenance)|grass\s*(?:cut|cutting|mow|mowing)|cut\s*(?:the\s*)?grass|weed\s*eat(?:ing)?|string\s*trim(?:ming)?)\b/i.test(description);
