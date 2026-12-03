@@ -68,11 +68,14 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
   const [estimateRevision, setEstimateRevision] = useState(0);
   const analysisVersionRef = useRef(0);
   const lastAiFieldsRef = useRef<Partial<typeof EMPTY_GIG_FORM> | null>(null);
+  // Preserve the user's ORIGINAL scope before AI suggests additional services.
+  const [requestedJobScope, setRequestedJobScope] = useState("");
 
   const clearAnalysis = () => {
     analysisVersionRef.current += 1;
     setAiTip(null);
     setAiReport(null);
+    setRequestedJobScope("");
     setAcceptedAiBudget(false);
     setShowConcrete(false);
     setShowCalculator(true);
@@ -189,6 +192,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
       // A changed scope invalidates an older AI proposal and its budget.
       analysisVersionRef.current += 1;
       setAiReport(null);
+      setRequestedJobScope("");
       setAiTip(null);
       setForm((f) => ({ ...f, budget_min: "", budget_max: "" }));
       if (k === "description" || k === "title") {
@@ -264,6 +268,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     }
     setAnalyzing(true);
     const analysisVersion = ++analysisVersionRef.current;
+    const originalScope = [form.title.trim(), form.description.trim()].filter(Boolean).join("\n");
+    setRequestedJobScope(originalScope);
     setAiTip(null);
     setAiReport(null);
     setAcceptedAiBudget(false);
@@ -280,7 +286,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
       lastAiFieldsRef.current = { title: r.title || "", description: form.description.trim() ? form.description : (r.description || ""), category: r.category || "general", urgency: r.urgency || "flexible" };
       setForm((f) => ({
         ...f,
-        title: r.title || f.title,
+        title: f.title.trim() ? f.title : (r.title || ""),
         // Preserve the user\'s dimensions, scope and prices in their own words.
         description: f.description.trim() ? f.description : (r.description || ""),
         category: r.category || f.category,
@@ -497,7 +503,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
           )}
         </div>
         {aiReport && (() => {
-          const indication = getIndicativeGigPrice(aiReport, form.description.trim() || form.title.trim());
+          const indication = getIndicativeGigPrice(aiReport, requestedJobScope || [form.title, form.description].filter(Boolean).join("\n"));
           return (
             <div className="space-y-2">
               {indication ? (
