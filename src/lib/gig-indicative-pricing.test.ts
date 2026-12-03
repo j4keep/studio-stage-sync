@@ -23,6 +23,22 @@ describe("photo-assisted gig pricing", () => {
     expect(getIndicativeGigPrice(result)?.min).toBe(120);
     expect(getIndicativeGigPrice({ ...result, cost_basis: "not priced" })).toBeNull();
   });
+  it("estimates a 2,000 sq ft front-and-back lawn with routine edging", () => {
+    const price = getIndicativeGigPrice(scope("Lawn Mowing & Precision Edging (Front and Backyard)", "Mow front and backyard grass on a 2,000 sq ft residential property, trim borders and blow walks"));
+    expect(price).toMatchObject({ min: 40, max: 85 });
+    expect(price?.limitations).toContain("total lot area or mowable grass");
+  });
+  it("estimates lawn mowing from a photo-derived title without measurements", () => {
+    const price = getIndicativeGigPrice(scope("Grass Cutting", "Mow lawn, trim around fence and edge paths"));
+    expect(price).toMatchObject({ min: 40, max: 85 });
+  });
+  it("treats overgrown lawn cleanup differently from regular mowing", () => {
+    const price = getIndicativeGigPrice(scope("First cut for overgrown grass", "Mowing 2,000 square feet and edging"));
+    expect(price).toMatchObject({ min: 55, max: 140 });
+  });
+  it("does not confuse new sod installation with lawn mowing", () => {
+    expect(getIndicativeGigPrice(scope("Install sod lawn", "Install sod and mow grass after establishment"))).toBeNull();
+  });
   it("shows sourced range for TV mounting", () => {
     expect(getIndicativeGigPrice(scope("Please install a TV on my wall"))).toMatchObject({min:120,max:250});
   });
