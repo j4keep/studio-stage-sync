@@ -12,6 +12,22 @@ describe("photo-assisted gig pricing", () => {
     expect(result).toMatchObject({ min: 150, max: 350, label: "Vehicle interior detailing" });
     expect(result?.source).toContain("housecallpro.com");
   });
+  it("never prices lawn care as vehicle detailing when AI mentions cleaning paved areas", () => {
+    const result = getIndicativeGigPrice(scope(
+      "Lawn Care Service - Front and Backyard",
+      "Thorough lawn care for a 2,000 sq ft home lot. Mowing grass, trimming fences, and blowing clean all paved areas."
+    ), "Need lawn service care and cutting grass");
+    expect(result).toMatchObject({ min: 40, max: 85 });
+    expect(result?.label).toContain("grass cutting");
+  });
+  it("recognizes user's exact AI output even if the title mentions only service care", () => {
+    const result = getIndicativeGigPrice(scope(
+      "General lawn care",
+      "Looking for thorough lawn care service for a 2,000 sq ft home lot with mowing and blowing clean paved areas."
+    ));
+    expect(result?.label).not.toContain("Vehicle");
+    expect(result?.min).toBe(40);
+  });
   it("does not confuse car stereo replacement with interior cleaning", () => {
     expect(getIndicativeGigPrice(scope("Install car stereo", "Replace radio and rear camera"))).toBeNull();
   });
