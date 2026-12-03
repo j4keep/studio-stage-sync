@@ -18,12 +18,12 @@ export function getIndicativeGigPrice(
   const description = [posterNotes, result.title, result.description].filter(Boolean).join(" ").toLowerCase();
   // Mowing is a visit-based service. Do not treat total property area as verified
   // mowable turf, and avoid a deceptively exact square-foot-based price.
-  const lawnMowing = /\\b(?:mow(?:ing|ed)?|lawn\\s*(?:cut|mow|maintenance)|grass\\s*(?:cut|cutting|mow|mowing)|cut\\s*(?:the\\s*)?grass|weed\\s*eat(?:ing)?|string\\s*trim(?:ming)?)\\b/i.test(description);
-  const excludesInstallation = /\\b(?:sod\\s*(?:installation|install|lay)|install\\s*sod|artificial\\s*turf|lawn\\s*irrigation|sprinkler\\s*installation)\\b/i.test(description);
+  const lawnMowing = /\b(?:mow(?:ing|ed)?|lawn\s*(?:care|cut|mow|maintenance)|grass\s*(?:cut|cutting|mow|mowing)|cut\s*(?:the\s*)?grass|weed\s*eat(?:ing)?|string\s*trim(?:ming)?)\b/i.test(description);
+  const excludesInstallation = /\b(?:sod\s*(?:installation|install|lay)|install\s*sod|artificial\s*turf|lawn\s*irrigation|sprinkler\s*installation)\b/i.test(description);
   if (lawnMowing && !excludesInstallation) {
-    const statedArea = description.match(/\\b([\\d,]+(?:\\.\\d+)?)\\s*(?:sq\\.?\\s*ft\\.?|square\\s*(?:feet|foot)|sqft)\\b/i);
+    const statedArea = description.match(/\b([\d,]+(?:\.\d+)?)\s*(?:sq\.?\s*ft\.?|square\s*(?:feet|foot)|sqft)\b/i);
     const squareFeet = statedArea ? Number(statedArea[1].replace(/,/g, "")) : null;
-    const overgrown = /\\b(?:overgrown|waist[- ]high|very\\s*tall\\s*grass|first\\s*cut|brush\\s*clearing)\\b/i.test(description);
+    const overgrown = /\b(?:overgrown|waist[- ]high|very\s*tall\s*grass|first\s*cut|brush\s*clearing)\b/i.test(description);
     const large = squareFeet !== null && squareFeet > 12000;
     const medium = squareFeet !== null && squareFeet > 5000 && !large;
     const min = overgrown ? (large ? 100 : medium ? 70 : 55) : large ? 80 : medium ? 55 : 40;
@@ -39,8 +39,8 @@ export function getIndicativeGigPrice(
     };
   }
   // Specific job intent outranks generic labels.
-  const automotive = /(?:car|vehicle|auto|truck|suv|floor\s*mat|footwell|carpet\s*mat)/i.test(description);
-  const interior = /(?:detail|vacuum|wash|clean|scrub|shampoo|interior|floor\s*mat|footwell)/i.test(description);
+  const automotive = /\b(?:car|cars|vehicle|automobile|auto|truck|suv|floor\s*mats?|footwell|carpet\s*mats?)\b/i.test(description);
+  const interior = /\b(?:detail(?:ing)?|vacuum(?:ing)?|wash(?:ing)?|clean(?:ing)?|scrub(?:bing)?|shampoo(?:ing)?|interior|floor\s*mats?|footwell)\b/i.test(description);
   if (automotive && interior && !/radio|stereo|head\s*unit|back\s*up camera/i.test(description)) {
     return {
       min: 150, max: 350, label: "Vehicle interior detailing",
