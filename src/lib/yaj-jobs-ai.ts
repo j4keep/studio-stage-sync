@@ -4,6 +4,8 @@ export type GigAiResult = {
   title: string;
   description: string;
   category: string;
+  market_estimate?: { min: number; max: number; label: string; source_url: string; source_title: string; source_excerpt: string; researched_at: string; scope_warning: string; status: "source_matched" } | null;
+  market_research_status?: "ready" | "not_configured" | "no_results" | "error";
   tools: string[];
   estimated_hours: number | null;
   budget_min: number | null;
@@ -47,8 +49,8 @@ export function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-export async function analyzeGigPhotos(images: string[], notes?: string) {
-  return callAi<GigAiResult>({ mode: "gig_assistant", images, notes });
+export async function analyzeGigPhotos(images: string[], notes?: string, location?: string) {
+  return callAi<GigAiResult>({ mode: "gig_assistant", images, notes, location });
 }
 
 export async function buildResume(raw: string, existing?: Partial<ResumeAiResult>) {
