@@ -324,7 +324,6 @@ export default function ExplorePage() {
           {filteredItems.length ? (
             <div ref={gridRef} className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
               {filteredItems.map((item, index) => {
-                const pictureTile = index % 4 === 0 || index % 4 === 3;
                 return (
                   <Button
                     key={item.id}
@@ -337,24 +336,20 @@ export default function ExplorePage() {
                     onPointerCancel={endDrag}
                     onContextMenu={(e) => e.preventDefault()}
                     onClick={handleClick(item)}
-                    className={`explore-department explore-tone-${Math.floor(index / 2) % 4} group relative isolate flex aspect-square h-auto min-w-0 select-none items-start justify-start overflow-hidden rounded-2xl p-3 text-left whitespace-normal transition-transform motion-reduce:transition-none sm:p-4 ${
+                    className={`explore-department explore-tone-${Math.floor(index / 2) % 4} group relative isolate flex aspect-[4/3] h-auto min-w-0 select-none items-start justify-start overflow-hidden rounded-2xl p-3 text-left whitespace-normal transition-transform motion-reduce:transition-none sm:p-4 ${
                       dragId === item.id
                         ? "z-10 scale-[1.035] opacity-95"
                         : "hover:-translate-y-0.5 active:scale-[0.985]"
                     }`}
                     aria-label={`Open ${item.label}`}
                   >
-                    <span className={pictureTile ? "sr-only" : "relative z-10 block max-w-full break-words text-[17px] font-extrabold leading-tight sm:text-[19px]"}>
+                    <span className="relative z-10 block max-w-[calc(100%-1.75rem)] break-words text-[15px] font-extrabold leading-tight sm:text-[17px]">
                       {item.label}
                     </span>
-                    {pictureTile && (
-                      <>
-                        <img src={DEPARTMENT_ART[item.id]} alt="" draggable={false} className="pointer-events-none absolute bottom-[10%] left-[10%] h-[72%] w-[80%] object-contain transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />
+                        <img src={DEPARTMENT_ART[item.id]} alt="" draggable={false} className="pointer-events-none absolute bottom-[5%] left-[20%] h-[58%] w-[60%] object-contain transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />
                         <span className="explore-card-arrow absolute right-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-full">
                           <ArrowRight className="h-4 w-4" strokeWidth={2} />
                         </span>
-                      </>
-                    )}
                   </Button>
                 );
               })}
