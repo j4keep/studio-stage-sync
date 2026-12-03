@@ -12,7 +12,6 @@ import PhotoMeasureSheet from "@/components/jobs/PhotoMeasureSheet";
 import CarAudioEstimate from "@/components/jobs/CarAudioEstimate";
 import DuctCleaningEstimate from "@/components/jobs/DuctCleaningEstimate";
 import { classifyGigEstimate } from "@/lib/gig-estimate-kind";
-import { getIndicativeGigPrice } from "@/lib/gig-indicative-pricing";
 import GigProfileCard, { type GigProfileInfo } from "@/components/jobs/GigProfileCard";
 
 type GigEdit = {
@@ -275,7 +274,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     setAcceptedAiBudget(false);
     setShowConcrete(false);
     try {
-      const r = await analyzeGigPhotos([...currentImages, ...videoFrames], [form.title, form.description, form.location ? `Location: ${form.location}` : ""].filter(Boolean).join("\n"));
+      const r = await analyzeGigPhotos([...currentImages, ...videoFrames], [form.title, form.description].filter(Boolean).join("\n"), form.location);
       if (analysisVersion !== analysisVersionRef.current) return;
       setAiReport(r);
       setAcceptedAiBudget(false);
@@ -503,18 +502,19 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
           )}
         </div>
         {aiReport && (() => {
-          const indication = getIndicativeGigPrice(aiReport, requestedJobScope || [form.title, form.description].filter(Boolean).join("\n"));
+          const indication = aiReport.market_estimate?.status === "source_matched" ? aiReport.market_estimate : null;
           return (
             <div className="space-y-2">
               {indication ? (
                 <section className="space-y-2 rounded-xl border-2 border-emerald-500/50 bg-emerald-500/10 p-4" aria-label="Preliminary gig price range">
-                  <p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-200">YAJ preliminary price range</p>
+                  <p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-200">YAJ source-matched published price range</p>
                   <p className="text-2xl font-extrabold" aria-live="polite">
                     {indication.min.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}–{indication.max.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}
                   </p>
-                  <p className="text-xs font-semibold">{indication.label} · {indication.basis}</p>
-                  <p className="text-xs text-muted-foreground">{indication.limitations}</p>
-                  {indication.source && <a href={indication.source} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Published pricing reference</a>}
+                  <p className="text-xs font-semibold">{indication.label} · {indication.source_title}</p>
+                  <p className="text-xs text-muted-foreground">{indication.scope_warning}</p>
+                  <a href={indication.source_url} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">View published pricing reference</a>
+                  <p className="text-[11px] text-muted-foreground">Source checked {new Date(indication.researched_at).toLocaleDateString()}</p>
                   <button type="button" disabled={acceptedAiBudget} onClick={() => {
                     setForm(v => ({ ...v, budget_min: String(indication.min), budget_max: String(indication.max) }));
                     setAcceptedAiBudget(true);
@@ -524,7 +524,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
                 </section>
               ) : (
                 <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-xs">
-                  <strong>Published price benchmark unavailable for this service.</strong> YAJ recognized the requested work, but the pricing catalog does not yet cover it. More description alone will not fix missing market data. You can enter your own budget or compare local provider quotes; YAJ will not invent a price.
+                  <strong>No source-matched market price is available.</strong> {aiReport.market_research_status === "not_configured" ? "Live price search is not connected for this app yet." : aiReport.market_research_status === "error" ? "The pricing search failed. Please try again." : "No published source returned a price range matching this exact scope."} You can set your own budget or request local contractor quotes. YAJ will not substitute an unrelated fixed price.
                 </div>
               )}
               <GigEstimateDetails result={aiReport} />
