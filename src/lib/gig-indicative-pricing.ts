@@ -77,7 +77,7 @@ export function getIndicativeGigPrice(
     const vacuumOnly = /\b(?:vacuum|vacuuming|hoover)\b/i.test(description);
     const carpetOrMats = /\b(?:carpet|floor\s*mats?|footwell|seats?)\b/i.test(description);
     const extraction = /\b(?:shampoo|steam|extract(?:ion)?|deep\s*clean|stain\s*remov|pet\s*odor|mold\s*remov)\b/i.test(description);
-    const premiumDetail = /\b(?:full\s*(?:interior\s*)?detail(?:ing)?|complete\s*(?:interior\s*)?detail(?:ing)?|professional\s*interior\s*detail(?:ing)?|interior\s*restoration)\b/i.test(description);
+    const premiumDetail = /\b(?:full\s*(?:(?:vehicle|car)\s*)?(?:interior\s*)?detail(?:ing)?|complete\s*(?:(?:vehicle|car)\s*)?(?:interior\s*)?detail(?:ing)?|professional\s*interior\s*detail(?:ing)?|interior\s*restoration)\b/i.test(description);
     const basicOnly = /\b(?:basic|simple|quick|light|just|only|straightforward)\b/i.test(description);
 
     // Do not escalate 'clean my car carpet' or 'basic carpet vacuum' to
