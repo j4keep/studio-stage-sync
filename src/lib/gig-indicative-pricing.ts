@@ -49,7 +49,7 @@ export function getIndicativeGigPrice(
   }
   // Mowing is a visit-based service. Do not treat total property area as verified
   // mowable turf, and avoid a deceptively exact square-foot-based price.
-  const lawnMowing = /\b(?:mow(?:ing|ed)?|lawn\s*(?:care|cut|mow|maintenance)|grass\s*(?:cut|cutting|mow|mowing)|cut\s*(?:the\s*)?grass|weed\s*eat(?:ing)?|string\s*trim(?:ming)?)\b/i.test(description);
+  const lawnMowing = /\b(?:mow(?:ing|ed)?|lawn\s*(?:care|cut|mow|maintenance)|grass\s*(?:cut|cutting|mow|mowing)|cut(?:ting)?\s*(?:the\s*)?grass|weed\s*eat(?:ing)?|string\s*trim(?:ming)?)\b/i.test(description);
   const excludesInstallation = /\b(?:sod\s*(?:installation|install|lay)|install\s*sod|artificial\s*turf|lawn\s*irrigation|sprinkler\s*installation)\b/i.test(description);
   if (lawnMowing && !excludesInstallation) {
     const statedArea = description.match(/\b([\d,]+(?:\.\d+)?)\s*(?:sq\.?\s*ft\.?|square\s*(?:feet|foot)|sqft)\b/i);
@@ -88,17 +88,9 @@ export function getIndicativeGigPrice(
       limitations: "Wall type, mount hardware, wiring concealment, screen size, and local rates can increase the total.",
     };
   }
-  // Honor an AI proposal only when it declares an actual basis for its pricing.
-  const min = result.budget_min;
-  const max = result.budget_max;
-  if (typeof min === "number" && typeof max === "number" && Number.isFinite(min) && Number.isFinite(max) &&
-      min > 0 && max >= min && max / min <= 15 &&
-      result.cost_basis && !/not priced|no verified|unknown|needs local|not available/i.test(result.cost_basis)) {
-    return {
-      min, max, label: "AI preliminary budget",
-      basis: result.cost_basis,
-      limitations: "A planning estimate, not verified local pricing. Confirm project scope, materials and contractor rates.",
-    };
-  }
+  // Universal price-safety rule: never present the model's unsupported dollar
+  // amounts as market data. "cost_basis" is free-form AI text, not a verified
+  // citation or price-feed result. Unmatched services require a real benchmark
+  // from our pricing catalog or a future trusted provider integration.
   return null;
 }
