@@ -61,10 +61,15 @@ describe("photo-assisted gig pricing", () => {
   it("does not reuse detailing prices for unrelated cleaning", () => {
     expect(getIndicativeGigPrice(scope("Wash kitchen tiles"))).toBeNull();
   });
-  it("uses a supported AI range only when pricing basis is supplied", () => {
-    const result = { ...scope("Custom service"), budget_min: 120, budget_max: 250, cost_basis: "2026 published US TV mounting price" };
-    expect(getIndicativeGigPrice(result)?.min).toBe(120);
+  it("rejects unverified AI prices even when the model claims a published basis", () => {
+    const result = { ...scope("Custom service"), budget_min: 120, budget_max: 250, cost_basis: "2026 published US service price" };
+    expect(getIndicativeGigPrice(result)).toBeNull();
     expect(getIndicativeGigPrice({ ...result, cost_basis: "not priced" })).toBeNull();
+  });
+  it("never transfers unrelated model pricing to service categories without benchmarks", () => {
+    expect(getIndicativeGigPrice({ ...scope("Repair plumbing leak"), budget_min: 150, budget_max: 350, cost_basis: "AI national estimate" })).toBeNull();
+    expect(getIndicativeGigPrice({ ...scope("Install car radio and backup camera"), budget_min: 150, budget_max: 350, cost_basis: "AI national estimate" })).toBeNull();
+    expect(getIndicativeGigPrice({ ...scope("Paint house exterior"), budget_min: 150, budget_max: 350, cost_basis: "AI national estimate" })).toBeNull();
   });
   it("estimates a 2,000 sq ft front-and-back lawn with routine edging", () => {
     const price = getIndicativeGigPrice(scope("Lawn Mowing & Precision Edging (Front and Backyard)", "Mow front and backyard grass on a 2,000 sq ft residential property, trim borders and blow walks"));
