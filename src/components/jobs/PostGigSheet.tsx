@@ -497,7 +497,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
           )}
         </div>
         {aiReport && (() => {
-          const indication = getIndicativeGigPrice(aiReport, [form.title, form.description].join(" "));
+          const indication = getIndicativeGigPrice(aiReport, form.description.trim() || form.title.trim());
           return (
             <div className="space-y-2">
               {indication ? (
