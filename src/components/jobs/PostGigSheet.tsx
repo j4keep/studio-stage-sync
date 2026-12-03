@@ -12,6 +12,7 @@ import PhotoMeasureSheet from "@/components/jobs/PhotoMeasureSheet";
 import CarAudioEstimate from "@/components/jobs/CarAudioEstimate";
 import DuctCleaningEstimate from "@/components/jobs/DuctCleaningEstimate";
 import { classifyGigEstimate } from "@/lib/gig-estimate-kind";
+import { getIndicativeGigPrice } from "@/lib/gig-indicative-pricing";
 import GigProfileCard, { type GigProfileInfo } from "@/components/jobs/GigProfileCard";
 
 type GigEdit = {
@@ -54,6 +55,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
   const [photos, setPhotos] = useState<GigPhoto[]>([]);
   const [aiTip, setAiTip] = useState<string | null>(null);
   const [aiReport, setAiReport] = useState<GigAiResult | null>(null);
+  const [acceptedAiBudget, setAcceptedAiBudget] = useState(false);
   const [videoFrames, setVideoFrames] = useState<string[]>([]);
   const [showCalculator, setShowCalculator] = useState(true);
   const [showConcrete, setShowConcrete] = useState(false);
@@ -71,6 +73,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     analysisVersionRef.current += 1;
     setAiTip(null);
     setAiReport(null);
+    setAcceptedAiBudget(false);
     setShowConcrete(false);
     setShowCalculator(true);
     setEstimateRevision((revision) => revision + 1);
@@ -96,6 +99,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     setVideoFrames([]);
     setAiTip(null);
     setAiReport(null);
+    setAcceptedAiBudget(false);
     setShowConcrete(false);
     setShowCalculator(true);
     setEstimateRevision((revision) => revision + 1);
@@ -256,11 +260,13 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     const analysisVersion = ++analysisVersionRef.current;
     setAiTip(null);
     setAiReport(null);
+    setAcceptedAiBudget(false);
     setShowConcrete(false);
     try {
       const r = await analyzeGigPhotos([...photos.map((p) => p.preview), ...videoFrames], [form.title, form.description, form.location ? `Location: ${form.location}` : ""].filter(Boolean).join("\n"));
       if (analysisVersion !== analysisVersionRef.current) return;
       setAiReport(r);
+      setAcceptedAiBudget(false);
       const concreteJob = classifyGigEstimate([r.title, r.description, form.title, form.description].join(" ")) === "concrete";
       setShowConcrete(concreteJob);
       setShowCalculator(true);
@@ -278,7 +284,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
         budget_max: "",
       }));
       if (r.tips) setAiTip(r.tips);
-      toast.success("Preliminary AI scope ready — check materials and prices before posting");
+      toast.success("AI job assessment ready — review the preliminary price range if available");
     } catch (e: any) {
       if (analysisVersion === analysisVersionRef.current) toast.error(e.message || "AI analysis failed");
     } finally {
@@ -484,7 +490,35 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
             </p>
           )}
         </div>
-        {aiReport && <GigEstimateDetails result={aiReport} />}
+        {aiReport && (() => {
+          const indication = getIndicativeGigPrice(aiReport, [form.title, form.description].join(" "));
+          return (
+            <div className="space-y-2">
+              {indication ? (
+                <section className="space-y-2 rounded-xl border-2 border-emerald-500/50 bg-emerald-500/10 p-4" aria-label="Preliminary gig price range">
+                  <p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-200">YAJ preliminary price range</p>
+                  <p className="text-2xl font-extrabold" aria-live="polite">
+                    ${indication.min.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}–${indication.max.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}
+                  </p>
+                  <p className="text-xs font-semibold">{indication.label} · {indication.basis}</p>
+                  <p className="text-xs text-muted-foreground">{indication.limitations}</p>
+                  {indication.source && <a href={indication.source} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Published pricing reference</a>}
+                  <button type="button" disabled={acceptedAiBudget} onClick={() => {
+                    setForm(v => ({ ...v, budget_min: String(indication.min), budget_max: String(indication.max) }));
+                    setAcceptedAiBudget(true);
+                  }} className="block w-full rounded-lg bg-primary p-3 text-sm font-bold text-primary-foreground disabled:opacity-55">
+                    {acceptedAiBudget ? "Range added to gig budget" : "Use this range as my gig budget"}
+                  </button>
+                </section>
+              ) : (
+                <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-xs">
+                  <strong>Price requires more project details.</strong> YAJ identified the task but has no supported price range for this specific service yet. Add the job location and scope for a better assessment; do not treat a made-up price as a quote.
+                </div>
+              )}
+              <GigEstimateDetails result={aiReport} />
+            </div>
+          );
+        })()}
         <Field label="Gig Title *">
           <input value={form.title} onChange={(e) => update("title", e.target.value)}
             placeholder="e.g. Need my TV mounted" className={inputCls} />
