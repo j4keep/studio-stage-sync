@@ -12,6 +12,22 @@ describe("photo-assisted gig pricing", () => {
     expect(result).toMatchObject({ min: 150, max: 350, label: "Vehicle interior detailing" });
     expect(result?.source).toContain("housecallpro.com");
   });
+  it("prices only the outside wash, not a full detail, even when AI adds inside cleaning", () => {
+    const ai = scope("Full vehicle detailing", "Wash and vacuum inside and outside of the car");
+    expect(getIndicativeGigPrice(ai, "I just need someone to wash the outside of my car")).toMatchObject({
+      min: 20, max: 60, label: "Basic exterior hand car wash · per vehicle",
+    });
+  });
+  it("handles the exact natural-language exterior car wash requests", () => {
+    const ai = scope("Car wash", "Wash the car");
+    expect(getIndicativeGigPrice(ai, "Wash just outside of the car")?.max).toBe(60);
+    expect(getIndicativeGigPrice(ai, "Exterior car wash only")?.max).toBe(60);
+    expect(getIndicativeGigPrice(ai, "Basic automatic car wash")?.max).toBe(30);
+    expect(getIndicativeGigPrice(ai, "Mobile wash outside of car at my home")?.min).toBe(40);
+  });
+  it("keeps full interior detail pricing separate from basic exterior washing", () => {
+    expect(getIndicativeGigPrice(scope("Full vehicle interior detailing", "Vacuum and shampoo all inside seats and car carpets"))?.min).toBe(150);
+  });
   it("never prices lawn care as vehicle detailing when AI mentions cleaning paved areas", () => {
     const result = getIndicativeGigPrice(scope(
       "Lawn Care Service - Front and Backyard",
