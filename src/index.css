@@ -834,3 +834,39 @@
     animation: none !important;
   }
 }
+
+/* Explore retail department tiles: paired colors and alternating object/title faces. */
+:root {
+  --explore-yellow: 48 90% 63%;
+  --explore-lime: 76 58% 66%;
+  --explore-blue: 208 64% 57%;
+  --explore-sky: 197 44% 79%;
+  --explore-pink: 338 58% 79%;
+  --explore-peach: 15 62% 83%;
+  --explore-ink: 220 31% 16%;
+  --explore-arrow: 219 65% 38%;
+  --explore-arrow-ink: 0 0% 100%;
+}
+.dark {
+  --explore-yellow: 48 48% 35%;
+  --explore-lime: 76 35% 30%;
+  --explore-blue: 208 48% 34%;
+  --explore-sky: 197 31% 33%;
+  --explore-pink: 338 30% 35%;
+  --explore-peach: 15 35% 34%;
+  --explore-ink: 0 0% 97%;
+  --explore-arrow: 219 65% 58%;
+}
+.explore-department, .explore-featured {
+  color: hsl(var(--explore-ink));
+  letter-spacing: 0;
+  box-shadow: none;
+  border: none;
+}
+.explore-tone-0, .explore-featured { background: hsl(var(--explore-yellow)); }
+.explore-tone-1 { background: hsl(var(--explore-lime)); }
+.explore-tone-2 { background: hsl(var(--explore-blue)); }
+.explore-tone-2:nth-child(even) { background: hsl(var(--explore-sky)); }
+.explore-tone-3 { background: hsl(var(--explore-pink)); }
+.explore-tone-3:nth-child(even) { background: hsl(var(--explore-peach)); }
+.explore-card-arrow { background: hsl(var(--explore-arrow)); color: hsl(var(--explore-arrow-ink)); }

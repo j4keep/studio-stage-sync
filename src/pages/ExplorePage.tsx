@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowUpRight,
+  ArrowRight,
   BadgePercent,
   BookOpen,
   BriefcaseBusiness,
@@ -15,6 +15,16 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import booksArt from "@/assets/explore-objects/books.png.asset.json";
+import careersArt from "@/assets/explore-objects/careers.png.asset.json";
+import local_helpArt from "@/assets/explore-objects/local-help.png.asset.json";
+import marketplaceArt from "@/assets/explore-objects/marketplace.png.asset.json";
+import radioArt from "@/assets/explore-objects/radio.png.asset.json";
+import wellnessArt from "@/assets/explore-objects/wellness.png.asset.json";
+import gamesArt from "@/assets/explore-objects/games.png.asset.json";
+import circleArt from "@/assets/explore-objects/circle.png.asset.json";
+import dealsArt from "@/assets/explore-objects/deals.png.asset.json";
 import { useSafetyBalance } from "@/hooks/useSafetyBalance";
 
 type ExploreItem = {
@@ -132,6 +142,11 @@ const EXPLORE_ITEMS: ExploreItem[] = [
     keywords: ["circle", "community", "friends", "groups", "people", "network"],
   },
 ];
+const DEPARTMENT_ART: Record<string, string> = {
+  books: booksArt.url, careers: careersArt.url, "local-help": local_helpArt.url,
+  marketplace: marketplaceArt.url, radio: radioArt.url, wellness: wellnessArt.url,
+  games: gamesArt.url, circle: circleArt.url, deals: dealsArt.url,
+};
 const ORDER_KEY = "yaj.explore.card-order.v12";
 
 function loadOrder(): string[] {
@@ -242,7 +257,7 @@ export default function ExplorePage() {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background pb-20 text-foreground lg:min-h-0 lg:pb-8">
       <header className="sticky top-0 z-30 shrink-0 border-b border-border/70 bg-background/95 px-4 pb-3 pt-3 backdrop-blur-xl lg:rounded-t-3xl lg:px-6 lg:pt-5">
-        <h1 className="text-[26px] font-bold tracking-[-0.025em] text-foreground">Explore</h1>
+        <h1 className="text-[26px] font-bold tracking-normal text-foreground">Explore</h1>
         <p className="mt-0.5 text-[13px] font-medium text-muted-foreground">
           Discover everything YAJ brings together.
         </p>
@@ -256,14 +271,14 @@ export default function ExplorePage() {
             className="h-11 w-full rounded-2xl border border-border/80 bg-muted/60 pl-10 pr-10 text-[14px] font-medium text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary/40 focus:bg-background focus:ring-2 focus:ring-primary/15"
           />
           {query && (
-            <button
+            <Button
               type="button"
               onClick={() => setQuery("")}
               className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-muted-foreground active:scale-95"
               aria-label="Clear search"
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
         </div>
       </header>
@@ -271,24 +286,23 @@ export default function ExplorePage() {
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-10 pt-4 lg:max-w-none lg:px-6 lg:pb-14 lg:pt-6">
         {!query && (
           <section className="mb-6">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => navigate("/deals")}
-              className="group relative flex min-h-[124px] w-full overflow-hidden rounded-[24px] bg-gradient-to-br from-amber-300 via-yellow-200 to-orange-200 p-5 text-left text-slate-900 shadow-sm ring-1 ring-amber-500/20 transition hover:shadow-md active:scale-[0.99] dark:from-amber-800 dark:via-amber-700 dark:to-orange-900 dark:text-white"
+              className="explore-featured group relative flex min-h-[124px] h-auto w-full justify-start overflow-hidden rounded-2xl p-5 text-left whitespace-normal"
               aria-label="Open Deals"
             >
-              <span className="relative z-10 max-w-[58%]">
-                <span className="block text-[12px] font-bold uppercase tracking-[0.14em] opacity-75">Featured</span>
-                <span className="mt-1 block text-[23px] font-extrabold tracking-tight">Deals</span>
+              <span className="relative z-10 max-w-[60%]">
+                <span className="block text-[12px] font-bold uppercase">Featured</span>
+                <span className="mt-1 block text-[23px] font-extrabold">Deals</span>
                 <span className="mt-1 block text-[12px] font-medium leading-4">Savings and offers near you</span>
               </span>
-              <span aria-hidden="true" className="pointer-events-none absolute -bottom-8 right-7 flex h-36 w-36 rotate-[-12deg] items-center justify-center rounded-[38px] border border-white/40 bg-white/30 shadow-sm dark:bg-white/10">
-                <BadgePercent className="h-24 w-24 text-amber-700/85 drop-shadow-md dark:text-amber-100" strokeWidth={1.65} />
+              <img src={dealsArt.url} alt="" className="pointer-events-none absolute right-8 bottom-2 h-[104px] w-[104px] object-contain" />
+              <span className="explore-card-arrow absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full">
+                <ArrowRight className="h-4 w-4" />
               </span>
-              <span className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 text-slate-900 shadow-sm">
-                <ArrowUpRight className="h-4 w-4" />
-              </span>
-            </button>
+            </Button>
           </section>
         )}
 
@@ -308,13 +322,14 @@ export default function ExplorePage() {
           </div>
 
           {filteredItems.length ? (
-            <div ref={gridRef} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {filteredItems.map((item) => {
-                const Icon = item.icon;
+            <div ref={gridRef} className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              {filteredItems.map((item, index) => {
+                const pictureTile = index % 4 === 0 || index % 4 === 3;
                 return (
-                  <button
+                  <Button
                     key={item.id}
                     type="button"
+                    variant="ghost"
                     data-tile-id={item.id}
                     onPointerDown={handlePointerDown(item.id)}
                     onPointerMove={handlePointerMove}
@@ -322,24 +337,25 @@ export default function ExplorePage() {
                     onPointerCancel={endDrag}
                     onContextMenu={(e) => e.preventDefault()}
                     onClick={handleClick(item)}
-                    className={`group relative isolate flex min-h-[190px] select-none flex-col overflow-hidden rounded-[23px] border border-black/5 ${item.surface} p-4 text-left shadow-sm transition sm:min-h-[214px] lg:min-h-[224px] ${
+                    className={`explore-department explore-tone-${Math.floor(index / 2) % 4} group relative isolate flex aspect-square h-auto min-w-0 select-none items-start justify-start overflow-hidden rounded-2xl p-3 text-left whitespace-normal transition-transform motion-reduce:transition-none sm:p-4 ${
                       dragId === item.id
-                        ? "z-10 scale-[1.035] opacity-95 shadow-lg"
-                        : "hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985]"
+                        ? "z-10 scale-[1.035] opacity-95"
+                        : "hover:-translate-y-0.5 active:scale-[0.985]"
                     }`}
                     aria-label={`Open ${item.label}`}
                   >
-                    <span className="relative z-10 block max-w-[80%] text-[17px] font-extrabold leading-tight tracking-tight text-slate-900 dark:text-slate-50 sm:text-[19px]">
+                    <span className={pictureTile ? "sr-only" : "relative z-10 block max-w-full break-words text-[17px] font-extrabold leading-tight sm:text-[19px]"}>
                       {item.label}
                     </span>
-                    <span className="absolute right-3 top-3 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/85 text-slate-900 shadow-sm transition group-hover:translate-x-0.5 dark:bg-slate-900/60 dark:text-white">
-                      <ArrowUpRight className="h-4 w-4" strokeWidth={2.3} />
-                    </span>
-                    <span aria-hidden="true" className={`pointer-events-none absolute -bottom-9 -right-7 h-[170px] w-[170px] rounded-full ${item.iconSurface} opacity-75 sm:h-[190px] sm:w-[190px]`} />
-                    <span aria-hidden="true" className={`pointer-events-none absolute bottom-[16px] right-[20px] flex h-[118px] w-[118px] rotate-[-9deg] items-center justify-center rounded-[28px] border border-white/50 bg-white/40 shadow-md transition-transform duration-300 group-hover:rotate-0 group-hover:scale-[1.04] dark:bg-white/10 sm:h-[138px] sm:w-[138px]`}>
-                      <Icon className={`h-[82px] w-[82px] ${item.iconColor} drop-shadow-sm sm:h-[96px] sm:w-[96px]`} strokeWidth={1.4} />
-                    </span>
-                  </button>
+                    {pictureTile && (
+                      <>
+                        <img src={DEPARTMENT_ART[item.id]} alt="" draggable={false} className="pointer-events-none absolute bottom-[10%] left-[10%] h-[72%] w-[80%] object-contain transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />
+                        <span className="explore-card-arrow absolute right-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-full">
+                          <ArrowRight className="h-4 w-4" strokeWidth={2} />
+                        </span>
+                      </>
+                    )}
+                  </Button>
                 );
               })}
             </div>
