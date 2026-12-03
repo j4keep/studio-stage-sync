@@ -498,7 +498,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
                 <section className="space-y-2 rounded-xl border-2 border-emerald-500/50 bg-emerald-500/10 p-4" aria-label="Preliminary gig price range">
                   <p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-200">YAJ preliminary price range</p>
                   <p className="text-2xl font-extrabold" aria-live="polite">
-                    ${indication.min.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}–${indication.max.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}
+                    {indication.min.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}–{indication.max.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}
                   </p>
                   <p className="text-xs font-semibold">{indication.label} · {indication.basis}</p>
                   <p className="text-xs text-muted-foreground">{indication.limitations}</p>
