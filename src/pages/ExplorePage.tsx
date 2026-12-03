@@ -147,6 +147,30 @@ const DEPARTMENT_ART: Record<string, string> = {
   marketplace: marketplaceArt.url, radio: radioArt.url, wellness: wellnessArt.url,
   games: gamesArt.url, circle: circleArt.url, deals: dealsArt.url,
 };
+/** Keep existing 3-D artwork, but never leave a blank tile if a hosted asset fails. */
+function ExploreArtwork({ item, featured = false }: { item: ExploreItem; featured?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const Icon = item.icon;
+  const src = DEPARTMENT_ART[item.id];
+  if (!src || failed) {
+    return (
+      <span aria-hidden="true" className={`flex shrink-0 items-center justify-center rounded-2xl bg-muted/60 text-foreground/75 ${featured ? "h-[70px] w-[70px]" : "h-[62px] w-[62px]"}`}>
+        <Icon className={featured ? "h-9 w-9" : "h-8 w-8"} strokeWidth={1.7} />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      draggable={false}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={`pointer-events-none shrink-0 object-contain ${featured ? "h-[78px] w-[78px]" : "h-[70px] w-[70px]"}`}
+    />
+  );
+}
+
 const ORDER_KEY = "yaj.explore.card-order.v12";
 
 function loadOrder(): string[] {
@@ -290,16 +314,16 @@ export default function ExplorePage() {
               type="button"
               variant="ghost"
               onClick={() => navigate("/deals")}
-              className="explore-featured group relative flex min-h-[124px] h-auto w-full justify-start overflow-hidden rounded-2xl p-5 text-left whitespace-normal"
+              className="group relative flex min-h-[106px] h-auto w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card p-4 text-left text-foreground shadow-sm whitespace-normal dark:bg-card"
               aria-label="Open Deals"
             >
-              <span className="relative z-10 max-w-[60%]">
+              <span className="relative z-10 min-w-0 flex-1">
                 <span className="block text-[12px] font-bold uppercase">Featured</span>
                 <span className="mt-1 block text-[23px] font-extrabold">Deals</span>
                 <span className="mt-1 block text-[12px] font-medium leading-4">Savings and offers near you</span>
               </span>
-              <img src={dealsArt.url} alt="" className="pointer-events-none absolute right-8 bottom-2 h-[104px] w-[104px] object-contain" />
-              <span className="explore-card-arrow absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full">
+              <div className="mr-6 shrink-0"><ExploreArtwork item={FEATURED_DEAL_ITEM} featured /></div>
+              <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border border-border/70 bg-background text-foreground">
                 <ArrowRight className="h-4 w-4" />
               </span>
             </Button>
@@ -336,20 +360,22 @@ export default function ExplorePage() {
                     onPointerCancel={endDrag}
                     onContextMenu={(e) => e.preventDefault()}
                     onClick={handleClick(item)}
-                    className={`explore-department explore-tone-${Math.floor(index / 2) % 4} group relative isolate flex aspect-[4/3] h-auto min-w-0 select-none items-start justify-start overflow-hidden rounded-2xl p-3 text-left whitespace-normal transition-transform motion-reduce:transition-none sm:p-4 ${
+                    className={`group relative flex h-[132px] min-w-0 select-none flex-col justify-between overflow-hidden rounded-2xl border border-border/70 bg-card p-3 text-left text-foreground shadow-sm whitespace-normal transition-transform motion-reduce:transition-none dark:bg-card sm:h-[148px] sm:p-4 ${
                       dragId === item.id
                         ? "z-10 scale-[1.035] opacity-95"
                         : "hover:-translate-y-0.5 active:scale-[0.985]"
                     }`}
                     aria-label={`Open ${item.label}`}
                   >
-                    <span className="relative z-10 block max-w-[calc(100%-1.75rem)] break-words text-[15px] font-extrabold leading-tight sm:text-[17px]">
+                    <span className="relative z-10 block max-w-[calc(100%-1.7rem)] break-words text-[14px] font-bold leading-tight sm:text-[16px]">
                       {item.label}
                     </span>
-                        <img src={DEPARTMENT_ART[item.id]} alt="" draggable={false} className="pointer-events-none absolute bottom-[5%] left-[20%] h-[58%] w-[60%] object-contain transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none" />
-                        <span className="explore-card-arrow absolute right-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-full">
-                          <ArrowRight className="h-4 w-4" strokeWidth={2} />
-                        </span>
+                    <span className="flex w-full items-end justify-center transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none">
+                      <ExploreArtwork item={item} />
+                    </span>
+                    <span aria-hidden="true" className="absolute right-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-border/70 bg-background text-foreground">
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                    </span>
                   </Button>
                 );
               })}
