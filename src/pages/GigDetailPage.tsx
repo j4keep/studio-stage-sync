@@ -7,6 +7,7 @@ import {
   MessageCircle,
   CheckCircle2,
   Pencil,
+  Trash2,
   Flag,
   Ban,
   Star,
@@ -17,7 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { timeAgo, URGENCY_OPTIONS } from "@/lib/jobs";
-import { canRateGig, formatGigBudget, gigHelperId, gigStatusLabel } from "@/lib/gigs";
+import { canRateGig, formatGigBudget, gigHelperId, gigStatusLabel, withdrawOpenGig } from "@/lib/gigs";
 import { fetchRatingsByUserIds, type DisplayRating } from "@/lib/ratings";
 import { approveGigHelper, listGigInterests, type GigInterest } from "@/lib/gig-interests";
 import { blockUser } from "@/lib/blocks";
@@ -70,6 +71,7 @@ export default function GigDetailPage() {
   const [interests, setInterests] = useState<GigInterest[]>([]);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [rateOpen, setRateOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
@@ -277,6 +279,22 @@ export default function GigDetailPage() {
     }
   };
 
+  const deleteMyOpenGig = async () => {
+    if (!user || !gig || gig.poster_id !== user.id || gig.status !== "open" || removing) return;
+    if (!window.confirm(`Delete "${gig.title}" from the Gig Board? No new helpers will be able to apply. Existing messages will remain available.`)) return;
+    setRemoving(true);
+    try {
+      await withdrawOpenGig(gig.id, user.id);
+      toast.success("Gig removed from the board");
+      nav("/my-gigs", { replace: true });
+    } catch (e: any) {
+      toast.error(e?.message || "Couldn't delete gig");
+      await load();
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   const markComplete = async () => {
     if (!user || !gig) return;
     const patch: Record<string, unknown> = {};
@@ -352,6 +370,17 @@ export default function GigDetailPage() {
         </button>
         <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold">{gigStatusLabel(gig.status)}</span>
         <div className="flex-1" />
+        {isPoster && isOpen && (
+          <button
+            type="button"
+            disabled={removing}
+            onClick={() => void deleteMyOpenGig()}
+            className="flex h-9 items-center gap-1 rounded-full bg-destructive/10 px-3 text-xs font-bold text-destructive disabled:opacity-50"
+            aria-label="Delete gig"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> {removing ? "Deleting…" : "Delete"}
+          </button>
+        )}
         {isPoster && gig.status !== "completed" && (
           <button
             type="button"
