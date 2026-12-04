@@ -33,7 +33,6 @@ import {
   getMyStats,
   listMyGames,
   recordMove,
-  updateGameState,
 } from "@/lib/games";
 import { gameRoute } from "@/lib/game-routes";
 import GameLiveDock from "@/components/games/live/GameLiveDock";
@@ -66,6 +65,8 @@ export default function PoolPage() {
   const [myName, setMyName] = useState("You");
   const [playback, setPlayback] = useState<ShotSimResult | null>(null);
   const [committing, setCommitting] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => { const sync = () => setOnline(navigator.onLine); window.addEventListener("online", sync); window.addEventListener("offline", sync); return () => { window.removeEventListener("online", sync); window.removeEventListener("offline", sync); }; }, []);
   const [poolStats, setPoolStats] = useState<PoolStats | null>(null);
   const [matchups, setMatchups] = useState<PoolMatchup[]>([]);
 
@@ -154,30 +155,28 @@ export default function PoolPage() {
   }, [game?.game_state]);
 
   useEffect(() => {
-    if (!game || !user || !finished || written.current === game.id) return;
+    if (!game || !user || !finished || game.status !== "completed" || written.current === game.id) return;
     written.current = game.id;
     if (pool.winnerSeat === mySeat) casinoMusic.fanfare();
-    if (game.status === "completed") return;
-    const iWon = pool.winnerSeat === mySeat;
-    void (async () => {
-      await updateGameState(game.id, {
-        status: "completed",
-        is_draw: false,
-        winner_user_id: iWon ? user.id : (opponent?.user_id ?? null),
-        finished_at: new Date().toISOString(),
-      });
-      await bumpStats(user.id, "pool", iWon ? "win" : "loss");
-      await refresh();
-    })();
-  }, [finished, game?.id, game?.status]);
+  }, [finished, game?.id, game?.status, mySeat]);
 
+  // Compare the stored move number and turn before accepting a new resting state.
+  // No optimistic board overwrite: the database acknowledgement is the commit.
   const commit = async (state: PoolState, n: number, nextTurnUserId: string | null) => {
-    if (!game || !user) return;
-    setGame({ ...game, game_state: { pool: state, moveNumber: n }, current_turn_user_id: nextTurnUserId });
-    await updateGameState(game.id, {
+    if (!game || !user) throw new Error("Match unavailable");
+    const terminal = state.winnerSeat !== null;
+    const now = new Date().toISOString();
+    const patch = {
       game_state: { pool: state, moveNumber: n },
-      current_turn_user_id: nextTurnUserId,
-    });
+      current_turn_user_id: terminal ? null : nextTurnUserId,
+      ...(terminal ? { status: "completed", is_draw: false, winner_user_id: state.winnerSeat === mySeat ? user.id : opponent?.user_id ?? null, finished_at: now, is_live: false, live_ended_at: now } : {}),
+    };
+    const { data, error } = await (supabase as any).from("games").update(patch)
+      .eq("id", game.id).eq("status", "active").eq("current_turn_user_id", user.id)
+      .eq("game_state->>moveNumber", String(n - 1)).select("*").maybeSingle();
+    if (error || !data) throw new Error(error?.message || "Table changed. Refreshing the latest turn.");
+    setGame(data);
+    if (terminal && game.mode === "solo") await bumpStats(user.id, "pool", state.winnerSeat === mySeat ? "win" : "loss");
     await refresh();
   };
 
@@ -193,7 +192,7 @@ export default function PoolPage() {
   };
 
   const handleShoot = (angle: number, power: number) => {
-    if (!myTurn || playback || committing || pendingRef.current || poolRef.current.ballInHand || !Number.isFinite(angle) || !Number.isFinite(power)) return;
+    if (!online || !myTurn || playback || committing || pendingRef.current || poolRef.current.ballInHand || !Number.isFinite(angle) || !Number.isFinite(power)) return;
     takeShot(mySeat, angle, power);
   };
 
@@ -204,6 +203,7 @@ export default function PoolPage() {
       return;
     }
     const next = placeCueBall(pool, x, y);
+    poolRef.current = next;
     setGame({ ...game, game_state: { ...game.game_state, pool: next } });
   };
 
@@ -214,11 +214,7 @@ export default function PoolPage() {
     if (!pending || !game || !user) return;
     const { resolution, moveNumber: n, seat } = pending;
     const shooterIsMe = seat === mySeat;
-    void recordMove(game.id, shooterIsMe ? user.id : null, n, {
-      angle: resolution.nextState.lastShot?.angle ?? 0,
-      power: resolution.nextState.lastShot?.power ?? 0,
-      seat,
-    });
+
 
     let nextTurnUserId: string | null;
     if (game.mode === "solo") {
@@ -231,7 +227,7 @@ export default function PoolPage() {
     }
 
     setCommitting(true);
-    void commit(resolution.nextState, n, nextTurnUserId).catch(async () => { toast({ title: "Shot could not be saved", description: "Reconnecting to the table.", variant: "destructive" }); await refresh(); }).finally(() => setCommitting(false));
+    void commit(resolution.nextState, n, nextTurnUserId).then(() => recordMove(game.id, shooterIsMe ? user.id : null, n, { angle: resolution.nextState.lastShot?.angle ?? 0, power: resolution.nextState.lastShot?.power ?? 0, seat })).catch(async () => { toast({ title: "Shot could not be saved", description: "Reconnecting to the table.", variant: "destructive" }); await refresh(); }).finally(() => setCommitting(false));
     if (resolution.message) toast({ title: resolution.message });
   };
 
@@ -374,7 +370,7 @@ export default function PoolPage() {
           balls={pool.balls}
           playback={playback}
           onPlaybackDone={handlePlaybackDone}
-          interactive={Boolean(seated && myTurn && !playback && !finished && !committing)}
+          interactive={Boolean(online && seated && myTurn && !playback && !finished && !committing)}
           ballInHand={pool.ballInHand}
           onShoot={handleShoot}
           onPlaceCue={handlePlaceCue}
@@ -406,6 +402,7 @@ export default function PoolPage() {
           }
         />
 
+        {!online && <div role="status" className="absolute inset-x-0 top-0 z-[70] bg-amber-900/95 p-2 text-center text-xs font-bold text-white">Connection lost — reconnect to resume your match.</div>}
         <PendingChallengeGate
           gameId={game.id}
           userId={user?.id}
