@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BadgeCheck, MessageCircle, Star, Trophy } from "lucide-react";
 import { toast } from "sonner";
-import { formatHourly, formatResponseTime, getLocalHelpCategory } from "@/lib/local-help";
+import { financialHelpNotice, formatHourly, formatResponseTime, getLocalHelpCategory } from "@/lib/local-help";
 import { listLocalHelpPros, type LocalHelpPro } from "@/lib/pro-profiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { LocalHelpCategoryVisual } from "@/components/local-help/LocalHelpCategoryVisual";
@@ -83,6 +83,12 @@ export default function LocalHelpCategoryPage() {
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             Compare service details, portfolio, rates and Local Help reviews before you hire.
           </p>
+          {financialHelpNotice(categoryId) && (
+            <div className="mt-3 rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-950 dark:border-amber-700/40 dark:bg-amber-950/20 dark:text-amber-100" role="note">
+              <strong>Before hiring: </strong>{financialHelpNotice(categoryId)}
+              <p className="mt-1">YAJ listings do not guarantee professional credentials or results.</p>
+            </div>
+          )
         </div>
 
         {loading && <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>}
