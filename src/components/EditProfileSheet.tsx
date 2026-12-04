@@ -21,7 +21,7 @@ interface EditProfileSheetProps {
     email: string;
     avatarFile?: File;
     bannerFile?: File;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileSheetProps) => {
@@ -32,6 +32,7 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
   const [bannerPreview, setBannerPreview] = useState(profileData.bannerUrl);
   const [avatarFile, setAvatarFile] = useState<File | undefined>();
   const [bannerFile, setBannerFile] = useState<File | undefined>();
+  const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState("");
   const [passwordResetSent, setPasswordResetSent] = useState(false);
 
@@ -48,7 +49,7 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
     setBannerFile(undefined);
     setNameError("");
     setPasswordResetSent(false);
-  }, [open, profileData, user?.email]);
+  }, [open, profileData.name, profileData.email, profileData.avatarUrl, profileData.bannerUrl, user?.email]);
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -67,26 +68,33 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
   };
 
   const handleSave = async () => {
+    if (saving) return;
     if (!name.trim()) {
       setNameError("Name is required");
       return;
     }
 
-    const { data: existing } = await supabase
+    setSaving(true);
+    try {
+    const { data: existing, error } = name.trim() === profileData.name ? {data: [], error: null} : await supabase
       .from("profiles")
       .select("user_id")
       .ilike("display_name", name.trim())
       .neq("user_id", user?.id || "")
       .limit(1);
 
-    if (existing && existing.length > 0) {
+    if (error) throw error;
+    if (name.trim() !== profileData.name && existing && existing.length > 0) {
       setNameError("This display name is already in use. Choose another one.");
       return;
     }
 
     setNameError("");
-    onSave({ name: name.trim(), email, avatarFile, bannerFile });
+    await onSave({ name: name.trim(), email, avatarFile, bannerFile });
     onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (error as {message?: string})?.message || "Could not save profile. Please try again.");
+    } finally { setSaving(false); }
   };
 
   return (
@@ -97,7 +105,7 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={onClose}
+            onClick={() => { if (!saving) onClose(); }}
             className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm"
           />
 
@@ -114,16 +122,17 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
 
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <h2 className="text-lg font-display font-bold text-foreground">Edit Profile</h2>
-              <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+              <button onClick={() => { if (!saving) onClose(); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 py-5">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
               <div className="flex flex-col gap-5 pb-6">
                 <div>
                   <Label className="text-xs text-muted-foreground mb-2 block">Background Picture</Label>
                   <button
+                    disabled={saving}
                     onClick={() => bannerInputRef.current?.click()}
                     className="relative w-full h-32 rounded-xl overflow-hidden border-2 border-dashed border-border hover:border-primary/40 transition-all group"
                   >
@@ -141,6 +150,7 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
                   <Label className="text-xs text-muted-foreground mb-2 block">Profile Picture</Label>
                   <div className="flex items-center gap-4">
                     <button
+                      disabled={saving}
                       onClick={() => avatarInputRef.current?.click()}
                       className="relative w-20 h-20 rounded-full overflow-hidden border-2 border-dashed border-border hover:border-primary/40 transition-all group flex-shrink-0"
                     >
@@ -217,9 +227,10 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
             <div className="shrink-0 border-t border-border bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
               <button
                 onClick={handleSave}
+                disabled={saving}
                 className="w-full rounded-xl gradient-primary py-3 text-sm font-semibold text-primary-foreground glow-primary"
               >
-                Save Changes
+                {saving ? "Saving changes…" : "Save Changes"}
               </button>
             </div>
           </motion.div>
