@@ -264,10 +264,11 @@ export default function GigDetailPage() {
 
   const handleApprove = async (interest: GigInterest) => {
     if (!user || !gig) return;
+    if (!window.confirm(`Accept ${interest.display_name || "this helper"} for this gig? The listing will be marked In progress and no one else can apply.`)) return;
     setApprovingId(interest.user_id);
     try {
       await approveGigHelper({ gigId: gig.id, posterId: user.id, helperId: interest.user_id });
-      toast.success(`${interest.display_name || "Helper"} approved — gig left Opportunities`);
+      toast.success(`${interest.display_name || "Helper"} accepted — your gig is now In progress and locked to new applicants`);
       await load();
     } catch (e: any) {
       toast.error(e?.message || "Could not approve");
@@ -438,7 +439,7 @@ export default function GigDetailPage() {
           <div className="space-y-2">
             <h2 className="text-sm font-bold">Interested people</h2>
             <p className="text-xs text-muted-foreground">
-              Message them, then Approve the right fit. The gig stays on Opportunities until you approve someone.
+              Message interested helpers, then accept one. Your gig will remain visible but shaded and unavailable to new helpers until completed.
             </p>
             {interests.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
@@ -489,7 +490,7 @@ export default function GigDetailPage() {
                       className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary text-xs font-bold text-primary-foreground disabled:opacity-50"
                     >
                       <UserCheck className="h-3.5 w-3.5" />
-                      {approvingId === interest.user_id ? "…" : "Approve"}
+                      {approvingId === interest.user_id ? "…" : "Accept helper"}
                     </button>
                   </div>
                   <button
