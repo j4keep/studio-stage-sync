@@ -27,7 +27,8 @@ export const LOCAL_HELP_CATEGORIES: LocalHelpCategory[] = [
   { id: "contractor", label: "General Contractor", emoji: "🏗", gradient: "from-stone-400 to-stone-600", searchHint: "general contractor" },
   { id: "accounting", label: "Accounting & Bookkeeping", emoji: "📒", gradient: "from-blue-500 to-indigo-700", searchHint: "accountant bookkeeper payroll small business" },
   { id: "tax-preparation", label: "Tax Preparation", emoji: "🧾", gradient: "from-emerald-500 to-teal-700", searchHint: "tax return preparation tax filing CPA enrolled agent" },
-  { id: "credit-services", label: "Credit Counseling & Repair", emoji: "📊", gradient: "from-violet-500 to-indigo-700", searchHint: "credit counseling dispute inaccurate credit report information" },
+  { id: "credit-services", label: "Credit Counseling & Repair", emoji: "📊", gradient: "from-violet-500 to-indigo-700", searchHint: "credit counseling credit repair dispute inaccurate credit report information" },
+  { id: "financial-planning", label: "Financial Planning & Consulting", emoji: "💼", gradient: "from-amber-500 to-orange-700", searchHint: "financial advisor financial assistance financial planning budgeting cash flow consulting" },
 ];
 
 export const TRENDING_SERVICES = [
@@ -101,6 +102,7 @@ export function categorySpecialtyPlaceholder(categories: string[] | undefined) {
     accounting: "Bookkeeping, payroll, reconciliations, financial statements",
     "tax-preparation": "Personal and business tax returns, tax planning, IRS notices",
     "credit-services": "Credit counseling, budgeting, disputes of inaccurate credit report information",
+    "financial-planning": "Budgeting, cash flow planning, financial education, business consulting",
   };
   return examples[first || ""] || "Add the services and specialties you want customers to find you for";
 }
@@ -213,7 +215,7 @@ export function estimateLocalHelpNeed(text: string) {
 }
 
 /** Financial services require extra care; profile claims are not automatically credential-verified. */
-export const FINANCIAL_HELP_CATEGORY_IDS = new Set(["accounting", "tax-preparation", "credit-services"]);
+export const FINANCIAL_HELP_CATEGORY_IDS = new Set(["accounting", "tax-preparation", "credit-services", "financial-planning"]);
 
 export function financialHelpNotice(categoryId: string | undefined): string | null {
   if (categoryId === "tax-preparation") {
@@ -221,6 +223,9 @@ export function financialHelpNotice(categoryId: string | undefined): string | nu
   }
   if (categoryId === "credit-services") {
     return "No one can guarantee a higher credit score or remove accurate, current negative information. Credit repair organizations must comply with applicable consumer-protection laws, including restrictions on advance fees. Do not share SSNs or credit reports in public listings or YAJ chat.";
+  }
+  if (categoryId === "financial-planning") {
+    return "Confirm the provider’s qualifications, fees and any required registration or licensing before hiring. Do not share banking credentials or confidential financial documents in YAJ chat.";
   }
   if (categoryId === "accounting") {
     return "Confirm qualifications and the scope of accounting services before hiring. A listed credential is provider-supplied unless independently verified. Keep banking credentials and confidential financial documents out of public listings and chat.";
