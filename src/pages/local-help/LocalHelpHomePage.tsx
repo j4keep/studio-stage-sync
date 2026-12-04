@@ -76,7 +76,7 @@ export default function LocalHelpHomePage() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search for plumbers, electricians, photographers, DJs…"
+            placeholder="Search for plumbers, accountants, tax preparers…"
             className="h-12 w-full rounded-2xl border border-border bg-muted pl-10 pr-10 text-sm outline-none focus:ring-2 focus:ring-primary/30"
           />
           {q && (
@@ -197,13 +197,13 @@ export default function LocalHelpHomePage() {
               key={cat.id}
               type="button"
               onClick={() => nav(`/local-help/${cat.id}`)}
-              className="group overflow-hidden rounded-2xl border border-border bg-card text-left shadow-[0_8px_24px_rgba(0,0,0,.06)] transition active:scale-[0.98]"
+              className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-[0_8px_24px_rgba(0,0,0,.06)] transition active:scale-[0.98]"
             >
-              <div className="aspect-[5/3] overflow-hidden">
+              <div className="aspect-[5/3] w-full shrink-0 overflow-hidden">
                 <LocalHelpCategoryVisual categoryId={cat.id} label={cat.label} />
               </div>
-              <div className="px-3 py-2.5">
-                <p className="text-[13px] font-black leading-snug">{cat.label}</p>
+              <div className="w-full flex-1 px-3 py-2.5">
+                <p className="min-h-[2.5em] text-[13px] font-black leading-snug">{cat.label}</p>
                 <p className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">{cat.searchHint}</p>
               </div>
             </button>
@@ -214,16 +214,16 @@ export default function LocalHelpHomePage() {
       {cats.some((cat) => FINANCIAL_HELP_CATEGORY_IDS.has(cat.id)) && (
         <section className="mt-5 px-4">
           <h2 className="text-base font-black">Financial &amp; Tax Services</h2>
-          <p className="mt-1 text-[11px] text-muted-foreground">Accounting, taxes and credit support from local providers</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">Accounting, taxes, credit support and financial planning from local providers</p>
           <div className="mt-3 grid grid-cols-2 gap-3">
             {cats.filter((cat) => FINANCIAL_HELP_CATEGORY_IDS.has(cat.id)).map((cat) => (
               <button key={cat.id} type="button" onClick={() => nav(`/local-help/${cat.id}`)}
-                className="overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition active:scale-[0.98]">
-                <div className="aspect-[5/3] overflow-hidden">
+                className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition active:scale-[0.98]">
+                <div className="aspect-[5/3] w-full shrink-0 overflow-hidden">
                   <LocalHelpCategoryVisual categoryId={cat.id} label={cat.label} />
                 </div>
-                <div className="px-3 py-2.5">
-                  <p className="text-[13px] font-black leading-snug">{cat.label}</p>
+                <div className="w-full flex-1 px-3 py-2.5">
+                  <p className="min-h-[2.5em] text-[13px] font-black leading-snug">{cat.label}</p>
                   <p className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">{cat.searchHint}</p>
                 </div>
               </button>
