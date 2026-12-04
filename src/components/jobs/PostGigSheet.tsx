@@ -17,6 +17,7 @@ import AddressAutocomplete from "@/components/marketplace/AddressAutocomplete";
 import { resolveSuggestion, type AddressSuggestion } from "@/lib/marketplace-delivery";
 import { useMyMarketplaceLocation } from "@/hooks/use-marketplace-location";
 import { approximateMilesLabel, straightLineMiles } from "@/lib/gig-distance";
+import { extractZip } from "@/lib/local-area";
 
 type GigEdit = {
   id: string;
@@ -137,6 +138,15 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     resetDraft();
     toast.success("Ready for a new gig");
   };
+
+  // Use the saved YAJ Local Area ZIP as a safe default for NEW gigs.
+  // Do not silently publish the user's private street/delivery address.
+  useEffect(() => {
+    if (!open || gigToEdit) return;
+    const zip = extractZip(localArea.address);
+    if (!zip) return;
+    setForm((current) => current.location.trim() ? current : { ...current, location: zip });
+  }, [open, gigToEdit, localArea.address]);
 
   useEffect(() => {
     if (!open || !gigToEdit) return;
