@@ -696,7 +696,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
             <input type="date" value={form.preferred_date} onChange={(e) => update("preferred_date", e.target.value)} className={inputCls} />
           </Field>
           <Field label="Preferred Time">
-            <input type="time" step="900" value={/^([01]\\d|2[0-3]):[0-5]\\d$/.test(form.preferred_time) ? form.preferred_time : ""}
+            <input type="time" step="900" value={/^([01]\d|2[0-3]):[0-5]\d$/.test(form.preferred_time) ? form.preferred_time : ""}
               onChange={(e) => update("preferred_time", e.target.value)}
               aria-label="Choose preferred gig time"
               className={inputCls} />
