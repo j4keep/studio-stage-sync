@@ -583,14 +583,45 @@ export default function CircleLiveRoomPage() {
       hostEndedRef.current = true;
       cancelPendingHostEnd(session.id);
       void endCircleLive(session.id).catch(() => {});
+      room.disconnect();
+      setSession(null);
     };
+    let hiddenTimer: number | undefined;
+    const visibility = () => {
+      window.clearTimeout(hiddenTimer);
+      if (document.visibilityState === "hidden") hiddenTimer = window.setTimeout(kill, 5000);
+    };
+    document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", kill);
     window.addEventListener("beforeunload", kill);
     return () => {
+      window.clearTimeout(hiddenTimer);
+      document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", kill);
       window.removeEventListener("beforeunload", kill);
     };
   }, [session?.id, isHost]);
+
+  // Every viewer watches the exact session, never a replacement broadcast.
+  useEffect(() => {
+    if (!session?.id || isHost) return;
+    let active = true;
+    const sid = session.id;
+    const check = async () => {
+      try {
+        const current = await getLiveSession(sid);
+        if (active && !current) {
+          setSession(null);
+          navigate(backPath, { replace: true });
+          toast({ title: "Live ended", description: "The host has ended this broadcast." });
+        }
+      } catch { /* retry on the next poll */ }
+    };
+    const channel = supabase.channel(`live-end-watch-${sid}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "circle_live_sessions", filter: `id=eq.${sid}` }, () => void check()).subscribe();
+    const timer = window.setInterval(() => void check(), 3000);
+    return () => { active = false; window.clearInterval(timer); void supabase.removeChannel(channel); };
+  }, [session?.id, isHost, backPath, navigate]);
 
   const handleJoinStage = async () => {
     if (!stageJoinEnabled || isHost || joiningStage) return;
