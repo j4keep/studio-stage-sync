@@ -503,6 +503,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
         </div>
         {aiReport && (() => {
           const indication = aiReport.market_estimate?.status === "source_matched" ? aiReport.market_estimate : null;
+          const planning = !indication && aiReport.planning_estimate?.min && aiReport.planning_estimate?.max ? aiReport.planning_estimate : null;
           return (
             <div className="space-y-2">
               {indication ? (
@@ -520,6 +521,28 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
                     setAcceptedAiBudget(true);
                   }} className="block w-full rounded-lg bg-primary p-3 text-sm font-bold text-primary-foreground disabled:opacity-55">
                     {acceptedAiBudget ? "Range added to gig budget" : "Use this range as my gig budget"}
+                  </button>
+                </section>
+              ) : planning ? (
+                <section className="space-y-2 rounded-xl border border-sky-400/50 bg-sky-500/10 p-4" aria-label="AI approximate planning estimate">
+                  <p className="text-xs font-bold uppercase tracking-wide">YAJ Buddy · Approximate planning estimate</p>
+                  <p className="text-2xl font-extrabold" aria-live="polite">
+                    {planning.min.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}–{planning.max.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}
+                  </p>
+                  <p className="text-xs font-medium">{planning.unit} · AI-generated estimate, not a verified local quote</p>
+                  {(planning.materials_min != null || planning.labor_min != null) && (
+                    <div className="grid grid-cols-1 gap-1 text-xs">
+                      {planning.materials_min != null && planning.materials_max != null && <p>Materials: ${planning.materials_min.toLocaleString()}–${planning.materials_max.toLocaleString()}</p>}
+                      {planning.labor_min != null && planning.labor_max != null && <p>Labor: ${planning.labor_min.toLocaleString()}–${planning.labor_max.toLocaleString()}</p>}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">{planning.basis}. Actual costs depend on local rates, quantities, materials and scope.</p>
+                  {planning.assumptions.length > 0 && <p className="text-xs text-muted-foreground">Assumptions: {planning.assumptions.join("; ")}</p>}
+                  <button type="button" disabled={acceptedAiBudget} onClick={() => {
+                    setForm(v => ({ ...v, budget_min: String(planning.min), budget_max: String(planning.max) }));
+                    setAcceptedAiBudget(true);
+                  }} className="block w-full rounded-lg border border-primary/40 bg-background p-3 text-sm font-bold text-foreground disabled:opacity-55">
+                    {acceptedAiBudget ? "Planning budget added" : "Use approximate range as my gig budget"}
                   </button>
                 </section>
               ) : (
@@ -580,7 +603,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
                   <p className="font-semibold">Job estimate</p>
                   <p className="mt-1 text-muted-foreground">
                     Describe your job, then tap Estimate with YAJ AI above for work scope and possible materials.
-                    There is no verified price source for this service yet. You can set an optional budget below.
+                    {aiReport?.planning_estimate ? "Your approximate AI planning range and breakdown are shown above. Review the assumptions before setting a budget." : "No verified price source or usable planning estimate is available yet. You can enter your own budget below."}
                   </p>
                 </div>
               )}
