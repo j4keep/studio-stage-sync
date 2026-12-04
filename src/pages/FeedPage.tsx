@@ -350,7 +350,7 @@ const FeedPage = () => {
         <div className="flex items-center gap-2 text-foreground">
           <img src={yajLogo} alt="YAJ" className="-my-3 h-16 w-auto shrink-0" />
           <div className="min-w-0 flex-1" />
-          <button onClick={() => navigate("/browse-songs")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted/80 transition active:scale-95 active:bg-muted" aria-label="Search">
+          <button onClick={() => navigate("/search")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted/80 transition active:scale-95 active:bg-muted" aria-label="Search">
             <Search className="h-[1.05rem] w-[1.05rem]" strokeWidth={2.3} />
           </button>
           <button onClick={() => navigate("/circle")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted/80 transition active:scale-95 active:bg-muted" aria-label="My Circle">
