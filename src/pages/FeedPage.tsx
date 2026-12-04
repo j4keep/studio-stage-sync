@@ -8,7 +8,7 @@ import { fetchFeedItems } from "@/lib/feed-items";
 import { fetchHappeningItems, type HappeningItem } from "@/lib/happening-items";
 import { forceIosAudioSessionToPlayback, initFeedAudioUnlockOnGesture, unlockFeedAudioSession } from "@/lib/feed-video-playback";
 import { stopAllPageMedia } from "@/lib/stop-page-media";
-import { listActivePublicLiveSessions } from "@/lib/circle-live";
+import { listActivePublicLiveSessions, liveSessionRoute } from "@/lib/circle-live";
 import FeedThumbCard from "@/components/feed/FeedThumbCard";
 import LiveNowCard from "@/components/feed/LiveNowCard";
 import HappeningThumbCard from "@/components/feed/HappeningThumbCard";
@@ -93,8 +93,9 @@ const FeedPage = () => {
   });
 
   const { data: liveNow = [], refetch: refetchLiveNow } = useQuery({
-    queryKey: ["live-now"],
-    queryFn: () => listActivePublicLiveSessions(20),
+    queryKey: ["live-now", user?.id],
+    refetchInterval: 4000,
+    queryFn: () => listActivePublicLiveSessions(20, user?.id),
   });
 
   useEffect(() => {
@@ -220,10 +221,10 @@ const FeedPage = () => {
       {liveNow.map((s) => (
         <button
           key={s.id}
-          onClick={() => navigate(`/live/${s.id}`)}
+          onClick={() => navigate(liveSessionRoute(s))}
           className="flex w-[3.65rem] shrink-0 flex-col items-center gap-1.5"
         >
-          <div className="relative h-12 w-12 overflow-hidden rounded-full bg-muted ring-2 ring-red-500 ring-offset-2 ring-offset-background">
+          <div className="relative h-12 w-12 overflow-hidden rounded-full bg-muted ring-[3px] ring-red-600 motion-safe:animate-pulse ring-offset-2 ring-offset-background">
             {s.host_avatar_url ? (
               <img src={s.host_avatar_url} alt="" className="h-full w-full object-cover" />
             ) : (
@@ -232,11 +233,11 @@ const FeedPage = () => {
               </div>
             )}
           </div>
-          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[8px] font-extrabold uppercase tracking-wide text-white">Live</span>
+          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[8px] font-extrabold uppercase tracking-wide text-white">{s.circle_id ? "Circle LIVE" : "Feed LIVE"}</span>
         </button>
       ))}
 
-      {trending.map((c) => (
+      {trending.filter(c => !liveNow.some(s => s.host_user_id === c.user_id)).map((c) => (
         <button
           key={c.user_id}
           onClick={() => navigate(`/artist/${c.user_id}`)}
