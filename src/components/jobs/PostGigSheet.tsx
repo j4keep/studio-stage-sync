@@ -13,6 +13,10 @@ import CarAudioEstimate from "@/components/jobs/CarAudioEstimate";
 import DuctCleaningEstimate from "@/components/jobs/DuctCleaningEstimate";
 import { classifyGigEstimate } from "@/lib/gig-estimate-kind";
 import GigProfileCard, { type GigProfileInfo } from "@/components/jobs/GigProfileCard";
+import AddressAutocomplete from "@/components/marketplace/AddressAutocomplete";
+import { resolveSuggestion, type AddressSuggestion } from "@/lib/marketplace-delivery";
+import { useMyMarketplaceLocation } from "@/hooks/use-marketplace-location";
+import { approximateMilesLabel, straightLineMiles } from "@/lib/gig-distance";
 
 type GigEdit = {
   id: string;
@@ -49,6 +53,10 @@ const EMPTY_GIG_FORM = {
 
 export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, autoOpenPhotos }: Props) {
   const { user } = useAuth();
+  const { location: localArea } = useMyMarketplaceLocation(user?.id);
+  const [gigPoint, setGigPoint] = useState<{ lat: number; lng: number } | null>(null);
+  const [resolvingAddress, setResolvingAddress] = useState(false);
+  const [selectedGigAddress, setSelectedGigAddress] = useState(false);
   const [saving, setSaving] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [photos, setPhotos] = useState<GigPhoto[]>([]);
@@ -106,6 +114,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     setShowCalculator(true);
     setEstimateRevision((revision) => revision + 1);
     setForm({ ...EMPTY_GIG_FORM });
+    setGigPoint(null);
+    setSelectedGigAddress(false);
     if (fileRef.current) fileRef.current.value = "";
     if (cameraRef.current) cameraRef.current.value = "";
   };
@@ -142,6 +152,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
       preferred_time: gigToEdit.preferred_time || "",
     });
     setHideYajProfile(Boolean(gigToEdit.hide_yaj_profile));
+    setGigPoint(null);
+    setSelectedGigAddress(false);
     const existing = Array.isArray(gigToEdit.media) ? gigToEdit.media : [];
     setPhotos(
       existing
@@ -187,17 +199,37 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
 
   const update = (k: string, v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
-    if (k === "description" || k === "title" || k === "location") {
-      // A changed scope invalidates an older AI proposal and its budget.
+    // Changing an address does not change the requested work or invalidate
+    // its existing planning budget. Only changes in JOB SCOPE reset analysis.
+    if (k === "title" || k === "description") {
       analysisVersionRef.current += 1;
       setAiReport(null);
       setRequestedJobScope("");
       setAiTip(null);
+      setAcceptedAiBudget(false);
       setForm((f) => ({ ...f, budget_min: "", budget_max: "" }));
-      if (k === "description" || k === "title") {
-        const prospective = k === "description" ? v : [v, form.description].join(" ");
-        setShowConcrete(classifyGigEstimate(prospective) === "concrete");
-      }
+      const prospective = k === "description" ? [form.title, v].join(" ") : [v, form.description].join(" ");
+      setShowConcrete(classifyGigEstimate(prospective) === "concrete");
+    }
+    if (k === "location") {
+      setGigPoint(null);
+      setSelectedGigAddress(false);
+    }
+  };
+
+  const pickGigLocation = async (suggestion: AddressSuggestion) => {
+    // Selection is explicit; typing never changes the saved profile location.
+    update("location", suggestion.label);
+    setSelectedGigAddress(true);
+    setResolvingAddress(true);
+    try {
+      const point = await resolveSuggestion(suggestion);
+      setGigPoint({ lat: point.lat, lng: point.lng });
+    } catch {
+      toast.error("Could not locate the selected address; check it before posting");
+      setSelectedGigAddress(false);
+    } finally {
+      setResolvingAddress(false);
     }
   };
 
@@ -616,10 +648,23 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
             placeholder="handyman, delivery, design…" className={inputCls} />
         </Field>
 
-        <Field label="Location">
-          <input value={form.location} onChange={(e) => update("location", e.target.value)}
-            placeholder="City, State or ZIP" className={inputCls} />
-        </Field>
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-muted-foreground">Job location</label>
+          <AddressAutocomplete value={form.location} onChange={(value) => update("location", value)}
+            onPick={(suggestion) => void pickGigLocation(suggestion)}
+            placeholder="Start typing a street, city, or ZIP code" className={inputCls} />
+          {resolvingAddress && <p className="text-xs text-muted-foreground">Locating the selected address…</p>}
+          {gigPoint && localArea.sharing && localArea.lat != null && localArea.lng != null && (
+            <p className="text-xs font-medium text-primary">
+              {approximateMilesLabel(straightLineMiles({ lat: localArea.lat, lng: localArea.lng }, gigPoint))}
+              {" · straight-line distance from your saved YAJ location"}
+            </p>
+          )}
+          {form.location.trim() && !selectedGigAddress && !resolvingAddress && (
+            <p className="text-[11px] text-muted-foreground">Choose a matching address from the dropdown for a reliable location. ZIP-only locations provide approximate distances.</p>
+          )}
+          <p className="text-[11px] text-muted-foreground">Your personal YAJ area stays saved in Settings. For privacy, use a nearby intersection or ZIP if you do not want the full job address publicly visible.</p>
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Budget Min ($)">
