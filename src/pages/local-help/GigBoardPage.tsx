@@ -10,6 +10,7 @@ import { LOCAL_HELP_CATEGORIES } from "@/lib/local-help";
 import PostGigSheet from "@/components/jobs/PostGigSheet";
 import AskYajHelpSheet from "@/components/local-help/AskYajHelpSheet";
 import { useMyMarketplaceLocation } from "@/hooks/use-marketplace-location";
+import GigDistance from "@/components/jobs/GigDistance";
 import { getLocalAreaMode, localAreaLabel, matchesLocalArea } from "@/lib/local-area";
 
 type GigRow = {
@@ -247,6 +248,7 @@ export default function GigBoardPage() {
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" /> {timeAgo(g.created_at)}
                     </span>
+                    <GigDistance gigLocation={g.location} viewer={localArea} compact />
                   </div>
                   <span className="mt-1 inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold">
                     {URGENCY_OPTIONS.find((u) => u.id === g.urgency)?.label ?? g.urgency}
