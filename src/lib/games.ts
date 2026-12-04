@@ -1,8 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export type GameType = "tic_tac_toe" | "connect_four" | "dominoes" | "checkers" | "trivia" | "yaj_dash" | "pool" | "boxing" | "battleship" | "driving" | "poker" | "pop_shot" | "knock_hockey" | "bingo" | "word_link" | "mini_golf" | "snake_royale" | "obby" | "city_run" | "treasure_rush" | "tower_escape" | "survival_island" | "neighborhood" | "sugar_rush";
-const PAUSED_GAMES = new Set<GameType>(["snake_royale","survival_island","boxing","poker","pop_shot","mini_golf","dominoes"]);
-export const isGameAvailable = (type: GameType) => !PAUSED_GAMES.has(type);
+const AVAILABLE_GAMES = new Set<GameType>(["pool","knock_hockey","sugar_rush","bingo","connect_four","trivia","yaj_dash","tic_tac_toe"]);
+export const isGameAvailable = (type: GameType) => AVAILABLE_GAMES.has(type);
 
 export type GameMode = "solo" | "multiplayer";
 export type GameStatus = "waiting" | "active" | "completed" | "cancelled";
