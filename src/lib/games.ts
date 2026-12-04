@@ -1,6 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export type GameType = "tic_tac_toe" | "connect_four" | "dominoes" | "checkers" | "trivia" | "yaj_dash" | "pool" | "boxing" | "battleship" | "driving" | "poker" | "pop_shot" | "knock_hockey" | "bingo" | "word_link" | "mini_golf" | "snake_royale" | "obby" | "city_run" | "treasure_rush" | "tower_escape" | "survival_island" | "neighborhood" | "sugar_rush";
+const PAUSED_GAMES = new Set<GameType>(["snake_royale","survival_island","boxing","poker","pop_shot","mini_golf","dominoes"]);
+export const isGameAvailable = (type: GameType) => !PAUSED_GAMES.has(type);
+
 export type GameMode = "solo" | "multiplayer";
 export type GameStatus = "waiting" | "active" | "completed" | "cancelled";
 
@@ -89,6 +92,7 @@ export const GAME_LABELS: Record<GameType, string> = {
 
 /** Create a solo game vs the computer. */
 export async function createSoloGame(gameType: GameType, userId: string, initialState: any) {
+  if (!isGameAvailable(gameType)) throw new Error("This game is temporarily unavailable.");
   const { data: game, error } = await db.rpc("create_game", {
     p_game_type: gameType,
     p_mode: "solo",
@@ -107,6 +111,7 @@ export async function createMultiplayerGame(
   opponentId: string,
   initialState: any,
 ) {
+  if (!isGameAvailable(gameType)) throw new Error("This game is temporarily unavailable.");
   const { data: game, error } = await db.rpc("create_game", {
     p_game_type: gameType,
     p_mode: "multiplayer",
@@ -196,6 +201,7 @@ export async function respondToInvite(inviteId: string, accept: boolean) {
     .eq("id", inviteId)
     .single();
   if (readError) throw readError;
+  if (accept && existing && !isGameAvailable(existing.game_type)) throw new Error("This game is temporarily unavailable.");
 
   if (existing?.game_type === "battleship") {
     const { data, error } = await db.rpc("respond_fleet_clash_invite", {
