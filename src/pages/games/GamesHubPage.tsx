@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, Gamepad2, Loader2, Sparkles, Trophy, X } from "
 import { useAuth } from "@/contexts/AuthContext";
 import {
   GAME_LABELS,
+  isGameAvailable,
   GameInviteRow,
   GameRow,
   GameStatsRow,
@@ -19,7 +20,6 @@ import {
 import { gameRoute, initialStateFor } from "@/lib/game-routes";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import dominoesArt from "@/assets/games/dominoes.jpg";
 import tttArt from "@/assets/games/tic-tac-toe.jpg";
 import connectFourArt from "@/assets/games/connect-four.jpg";
 import checkersArt from "@/assets/games/checkers.jpg";
@@ -27,21 +27,15 @@ import triviaArt from "@/assets/games/trivia.jpg";
 import dashArt from "@/assets/games/yaj-dash.jpg";
 import poolArtAsset from "@/assets/games/yaj-billiards-intro.png.asset.json";
 const poolArt = poolArtAsset.url;
-import boxingArt from "@/assets/games/yaj-boxing-cover.webp";
 import battleshipArtAsset from "@/assets/games/adventures/fleet-clash.png.asset.json";
 const battleshipArt = battleshipArtAsset.url;
-import pokerArt from "@/assets/games/poker.svg";
-import popShotArt from "@/assets/games/pop-shot.svg";
 import knockHockeyArt from "@/assets/games/knock-hockey.svg";
 import bingoArt from "@/assets/games/bingo.svg";
-import miniGolfArt from "@/assets/games/mini-golf.svg";
-import snakeRoyaleArtAsset from "@/assets/games/yaj-snake-royale-cover.png.asset.json";
 import sugarRushArtAsset from "@/assets/games/yaj-sugar-rush-cover.png.asset.json";
 import obbyArt from "@/assets/games/yaj-obby-intro.png";
 import cityRunArtAsset from "@/assets/games/adventures/city-run.png.asset.json";
 import treasureRushArtAsset from "@/assets/games/adventures/treasure-rush.png.asset.json";
 import towerEscapeArtAsset from "@/assets/games/adventures/tower-escape.png.asset.json";
-import survivalIslandArtAsset from "@/assets/games/adventures/survival-island.png.asset.json";
 import neighborhoodArtAsset from "@/assets/games/adventures/neighborhood.png.asset.json";
 import gamesHubHeroArtAsset from "@/assets/games/adventures/games-hub-hero.png.asset.json";
 export const gamesHubHeroArt = gamesHubHeroArtAsset.url;
@@ -59,22 +53,15 @@ type CardDef = {
 
 const CARDS: CardDef[] = [
   { type: "pool", title: "8-Ball Pool", players: "2 players", image: poolArt, category: "Sports" },
-  { type: "boxing", title: "Boxing", players: "2 players", image: boxingArt, category: "Action" },
   { type: "battleship", title: "YAJ Fleet Clash", players: "1–4 players", image: battleshipArt, category: "Strategy", isNew: true },
-  { type: "poker", title: "Texas Hold'em", players: "2 players", image: pokerArt, category: "Card", isNew: true },
-  { type: "pop_shot", title: "Pop Shot", players: "2 players", image: popShotArt, category: "Arcade", isNew: true },
   { type: "knock_hockey", title: "Knock Hockey", players: "2 players", image: knockHockeyArt, category: "Arcade", isNew: true },
   { type: "bingo", title: "Bingo", players: "2 players", image: bingoArt, category: "Board", isNew: true },
-  { type: "mini_golf", title: "Mini Golf", players: "2 players", image: miniGolfArt, category: "Sports", isNew: true },
-  { type: "snake_royale", title: "YAJ Snake Royale", players: "Solo jungle survival", image: snakeRoyaleArtAsset.url, category: "Adventure", isNew: true },
   { type: "sugar_rush", title: "YAJ Sugar Rush", players: "Solo candy chase", image: sugarRushArtAsset.url, category: "Adventure", isNew: true },
   { type: "obby", title: "YAJ Obby", players: "2 players", image: obbyArt, category: "Adventure", isNew: true },
   { type: "city_run", title: "YAJ City Run", players: "Solo endless run", image: cityRunArtAsset.url, category: "Adventure", isNew: true },
   { type: "treasure_rush", title: "YAJ Treasure Rush", players: "Solo treasure hunt", image: treasureRushArtAsset.url, category: "Adventure", isNew: true },
   { type: "tower_escape", title: "YAJ Tower Escape", players: "Solo tower climb", image: towerEscapeArtAsset.url, category: "Adventure", isNew: true },
-  { type: "survival_island", title: "YAJ Survival Island", players: "Solo survival", image: survivalIslandArtAsset.url, category: "Adventure", isNew: true },
   { type: "neighborhood", title: "YAJ Neighborhood Adventure", players: "Solo exploration", image: neighborhoodArtAsset.url, category: "Adventure", isNew: true },
-  { type: "dominoes", title: "Dominoes", players: "2 players", image: dominoesArt, category: "Board" },
   { type: "tic_tac_toe", title: "Tic-Tac-Toe", players: "2 players", image: tttArt, category: "Board" },
   { type: "connect_four", title: "Connect Four", players: "2 players", image: connectFourArt, category: "Board" },
   { type: "checkers", title: "Checkers", players: "2 players", image: checkersArt, category: "Board" },
@@ -82,11 +69,11 @@ const CARDS: CardDef[] = [
   { type: "yaj_dash", title: "YAJ Dash", players: "Solo", image: dashArt, category: "Arcade" },
 ];
 
-const CATEGORIES: Category[] = ["Board", "Strategy", "Action", "Sports", "Arcade", "Puzzle", "Card", "Adventure"];
+const CATEGORIES: Category[] = (["Board", "Strategy", "Action", "Sports", "Arcade", "Puzzle", "Card", "Adventure"] as Category[]).filter(category => CARDS.some(card => card.category === category));
 
 /** YAJ Adventures — the original-IP adventure line-up. The rest are planned titles that
  *  reuse the same movement/collision/score/power-up systems. */
-const ADVENTURE_TYPES: GameType[] = ["survival_island", "tower_escape", "treasure_rush", "snake_royale", "city_run", "obby", "neighborhood"];
+const ADVENTURE_TYPES: GameType[] = ["tower_escape", "treasure_rush", "city_run", "obby", "neighborhood"];
 const ADVENTURE_CARDS: CardDef[] = ADVENTURE_TYPES.map((t) => CARDS.find((c) => c.type === t)!).filter(Boolean);
 
 const ADVENTURES_COMING_SOON: { title: string; blurb: string; image: string }[] = [];
@@ -134,8 +121,8 @@ export default function GamesHubPage() {
         getMyStats(user.id),
         leaderboard(undefined, 10),
       ]);
-      setInvites(inv);
-      setMyGames(games);
+      setInvites(inv.filter(i => isGameAvailable(i.game_type)));
+      setMyGames(games.filter(g => isGameAvailable(g.game_type)));
       setStats(st);
       setBoard(lb);
 
