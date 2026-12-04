@@ -20,12 +20,6 @@ import {
   Upload,
   RadioTower,
   X,
-  Headphones,
-  Guitar,
-  Mic2,
-  Piano,
-  Disc3,
-  AudioLines,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -42,13 +36,58 @@ import BoostAdOverlay from "@/components/BoostAdOverlay";
 import RadioWelcomeSheet from "@/components/radio/RadioWelcomeSheet";
 
 const RADIO_GENRE_FILTERS = ["All", ...GENRES.filter((g) => g !== "Beats")];
-const GENRE_ART = [
-  { color: "#a66be8", icon: Mic2 }, { color: "#eaa74e", icon: Guitar },
-  { color: "#36b9bc", icon: Headphones }, { color: "#e8c65c", icon: Music },
-  { color: "#ec6ca9", icon: Mic2 }, { color: "#a66be8", icon: AudioLines },
-  { color: "#ef7777", icon: Guitar }, { color: "#5f9df5", icon: Piano },
-  { color: "#f06bb4", icon: Disc3 }, { color: "#89aef6", icon: Piano },
-];
+// Original YAJ editorial illustrations: independent of user-uploaded album covers.
+const GENRE_ART: Record<string, { bg: string; ink: string; accent: string; skin: string; kind: string }> = {
+  "All": { bg: "#E3F4ED", ink: "#164B44", accent: "#31A894", skin: "#B97851", kind: "dj" },
+  "Country": { bg: "#F8E8CE", ink: "#644226", accent: "#D39543", skin: "#E3A879", kind: "guitar" },
+  "R&B & Soul": { bg: "#F3E4F5", ink: "#603667", accent: "#B777B8", skin: "#8C5035", kind: "singer" },
+  "Gospel": { bg: "#FFF0C9", ink: "#73501D", accent: "#E3A64B", skin: "#A96845", kind: "choir" },
+  "Future Pop": { bg: "#FCE6E2", ink: "#8A3A43", accent: "#ED8D87", skin: "#E6AA85", kind: "singer" },
+  "Hip Hop/Rap": { bg: "#E9E4FA", ink: "#4D397C", accent: "#8D79C9", skin: "#855039", kind: "rapper" },
+  "Rock": { bg: "#F7DFDA", ink: "#7A3631", accent: "#D86C55", skin: "#D69B73", kind: "guitar" },
+  "Jazz": { bg: "#E1EEF9", ink: "#234E70", accent: "#68A4CE", skin: "#986044", kind: "sax" },
+  "Electronic": { bg: "#DDF1EF", ink: "#215D62", accent: "#54B6B5", skin: "#C88761", kind: "dj" },
+  "Classical": { bg: "#F0E9DC", ink: "#56483A", accent: "#BCA47E", skin: "#D6A184", kind: "piano" },
+  "Haitian": { bg: "#E2ECFA", ink: "#344B83", accent: "#DF776D", skin: "#875238", kind: "drum" },
+  "Afrobeat": { bg: "#F8EACD", ink: "#6D471D", accent: "#DDA34D", skin: "#75442E", kind: "drum" },
+  "Latin Music": { bg: "#FBE6D9", ink: "#8A432C", accent: "#E58C55", skin: "#BF7850", kind: "drum" },
+  "Reggae": { bg: "#E5EFCE", ink: "#45602E", accent: "#8FAE51", skin: "#865235", kind: "guitar" },
+};
+function GenreIllustration({ art }: { art: typeof GENRE_ART[string] }) {
+  const { ink, accent, skin, kind } = art;
+  const guitar = kind === "guitar";
+  const dj = kind === "dj";
+  const drum = kind === "drum";
+  const piano = kind === "piano";
+  const sax = kind === "sax";
+  const choir = kind === "choir";
+  return (
+    <svg aria-hidden="true" viewBox="0 0 180 120" className="h-full w-full" fill="none">
+      <ellipse cx="108" cy="110" rx="66" ry="7" fill={ink} opacity=".09" />
+      <circle cx="116" cy="61" r="49" fill={accent} opacity=".23" />
+      <path d="M17 79Q33 65 48 79M141 21q10-10 21 0" stroke={accent} strokeWidth="3" strokeLinecap="round" />
+      <circle cx="36" cy="39" r="4" fill={accent} />
+      <path d="M153 44v-14l9-3v13" stroke={ink} strokeWidth="2.5" strokeLinecap="round" opacity=".55"/>
+      <ellipse cx="149" cy="45" rx="5" ry="3" fill={ink} opacity=".55"/>
+      {choir && <g opacity=".8"><circle cx="62" cy="48" r="12" fill={skin}/><path d="M45 91V73q17-21 34 0v18" fill={accent}/><circle cx="146" cy="46" r="12" fill="#C78C67"/><path d="M129 91V72q17-20 34 0v19" fill={accent}/></g>}
+      <path d="M80 108 84 72q4-16 24-17 23 0 31 17l9 36" fill={accent}/>
+      <path d="M101 54v10q8 8 16 0V51" fill={skin}/>
+      <ellipse cx="109" cy="38" rx="19" ry="23" fill={skin}/>
+      <path d="M91 39q-7-25 13-28 24-5 25 23l-8-10q-12 8-30 7" fill={ink}/>
+      {kind === "rapper" && <path d="M88 27q1-18 22-18 21 0 23 18h-17l-29 5z" fill={ink}/>}
+      {kind === "guitar" && <path d="M83 24h51l-10-6-4-14H99l-5 14z" fill={ink}/>}
+      {dj && <g stroke={ink} strokeWidth="5"><path d="M88 39v-8a21 21 0 0 1 42 0v8"/><path d="M88 35v13m42-13v13" strokeLinecap="round"/></g>}
+      <circle cx="102" cy="39" r="1.6" fill={ink}/><circle cx="116" cy="39" r="1.6" fill={ink}/>
+      <path d="M104 48q5 4 10-1" stroke={ink} strokeWidth="1.7" strokeLinecap="round"/>
+      <path d="M90 72 73 91 99 98M133 72l15 17-21 8" stroke={skin} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round"/>
+      {guitar ? <g transform="rotate(-24 113 91)"><path d="M101 74q-14-9-20 1-4 8 2 15-13 12-4 22 11 10 22-1 12 4 16-8 4-13-10-16z" fill="#FFF6DD" stroke={ink} strokeWidth="2"/><rect x="102" y="84" width="56" height="8" rx="3" fill={ink}/><circle cx="99" cy="94" r="7" fill={ink}/><path d="M93 87h66m-66 4h66" stroke="#D9B77F" strokeWidth="1"/></g>
+      : dj || piano ? <g><rect x="61" y="88" width="104" height="26" rx="5" fill={ink}/>{dj ? <><circle cx="83" cy="101" r="10" fill="#F6F1E7"/><circle cx="143" cy="101" r="10" fill="#F6F1E7"/><circle cx="83" cy="101" r="3" fill={accent}/><circle cx="143" cy="101" r="3" fill={accent}/><path d="M103 95v12m10-12v12m10-12v12" stroke={accent} strokeWidth="2"/></> : Array.from({length:10},(_,i)=><rect key={i} x={66+i*9} y="92" width="7" height="17" rx="1" fill="#FFF9EF"/>)}</g>
+      : drum ? <g><path d="M88 91l5 24h29l6-24" fill={ink}/><ellipse cx="108" cy="91" rx="21" ry="7" fill="#FFF0CF" stroke={ink} strokeWidth="2"/><path d="m94 97 9 15 10-15 9 15" stroke={accent} strokeWidth="2"/></g>
+      : sax ? <g><path d="m117 49 9 11v33q0 15-13 15-15 0-15-14v-7" stroke="#D99C35" strokeWidth="8" strokeLinecap="round"/><path d="m90 84 16 0-3 10H94z" fill="#F2C46B" stroke={ink} strokeWidth="1.5"/><path d="M121 72h6m-6 8h6m-6 8h6" stroke={ink} strokeWidth="2"/></g>
+      : <g><path d="m83 91 34-44" stroke={ink} strokeWidth="6" strokeLinecap="round"/><rect x="109" y="41" width="18" height="11" rx="5" transform="rotate(-48 118 46)" fill={ink}/><path d="M79 97l-7 10" stroke={ink} strokeWidth="2"/></g>}
+    </svg>
+  );
+}
 type Taste = Record<string, number>;
 const tasteKey = (kind: string, value: string) => kind + ":" + value.toLowerCase();
 function readTaste(key: string): Taste {
@@ -261,18 +300,14 @@ const RadioPage = () => {
           {!searchMatches.length && <p className="py-8 text-center text-sm text-muted-foreground">No matching songs yet.</p>}
         </> : <>
           {recommended.length > 0 && <section className="mb-6"><h2 className="mb-3 text-lg font-black">Recommended for you</h2>{renderTrackRows(recommended.slice(0, 4))}</section>}
-          <h2 className="mb-4 text-2xl font-black">YAJ Radio</h2>
+          <div className="mb-4"><YajRadioWordmark size="md" /><p className="mt-1 text-xs text-muted-foreground">Find your sound. Explore every genre.</p></div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {genreCards.map((genre, i) => {
-              const art = GENRE_ART[i % GENRE_ART.length];
-              const ArtIcon = art.icon;
-              const cover = catalogTracks.find(t => t.genre === genre && t.cover_url)?.cover_url;
-              return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border bg-[#25232b] p-3 text-left text-white" style={{ borderColor: art.color + "99" }}>
-                <span className="relative z-10 text-base font-black leading-tight">{genre === "All" ? "All Music" : genre}</span>
-                <span aria-hidden="true" className="absolute -bottom-8 -right-5 h-32 w-32 rotate-[-25deg] rounded-[35%] opacity-60" style={{ background: "repeating-linear-gradient(90deg, transparent 0 9px, "+art.color+" 10px 11px)", border: "1px solid "+art.color }} />
-                <span aria-hidden="true" className="absolute bottom-2 right-2 flex h-20 w-20 rotate-[-10deg] items-center justify-center overflow-hidden rounded-2xl" style={{ backgroundColor: art.color }}>
-                  {cover ? <img src={cover} alt="" className="h-full w-full object-cover opacity-80 mix-blend-multiply" /> : <ArtIcon className="h-12 w-12 text-black/75" strokeWidth={1.4} />}
-                </span>
+            {genreCards.map(genre => {
+              const art = GENRE_ART[genre] || GENRE_ART.All;
+              return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="relative flex min-h-[158px] flex-col overflow-hidden rounded-[22px] p-3 text-left shadow-sm transition active:scale-[0.98] sm:min-h-[180px]" style={{ backgroundColor: art.bg, color: art.ink }}>
+                <span className="relative z-10 text-[15px] font-black leading-tight sm:text-lg">{genre === "All" ? "All Music" : genre}</span>
+                <span className="relative mt-1 text-[9px] font-semibold uppercase tracking-wider opacity-70">YAJ Radio</span>
+                <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[112px] sm:h-[130px]"><GenreIllustration art={art} /></span>
               </button>;
             })}
           </div>
