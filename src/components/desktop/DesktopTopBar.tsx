@@ -28,10 +28,10 @@ export default function DesktopTopBar() {
     e.preventDefault();
     const q = query.trim();
     if (!q) {
-      navigate("/explore");
+      navigate("/search");
       return;
     }
-    navigate(`/explore?q=${encodeURIComponent(q)}`);
+    navigate(`/search?q=${encodeURIComponent(q)}`);
   };
 
   return (
