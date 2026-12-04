@@ -198,7 +198,7 @@ export function isDailySocialLimitReached(
  * Utility surfaces (marketplace, jobs, bookings, settings, help) are excluded.
  */
 export function isSocialConsumptionPath(pathname: string): boolean {
-  if (pathname === "/" || pathname === "/feed") return true;
+  if (pathname === "/" || pathname === "/feed" || pathname === "/search") return true;
   if (pathname === "/battles" || pathname.startsWith("/battle/")) return true;
   if (pathname.startsWith("/artist/")) return true;
   if (pathname === "/circle" || pathname.startsWith("/circle/c/")) {
