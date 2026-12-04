@@ -86,7 +86,9 @@ export default function CirclePage() {
         () => void getActiveLiveSession(circle.id, { exclusive: false }).then(setLiveSession).catch(() => setLiveSession(null)),
       )
       .subscribe();
+    const timer = window.setInterval(() => void getActiveLiveSession(circle.id, { exclusive: false }).then(setLiveSession).catch(() => {}), 4000);
     return () => {
+      window.clearInterval(timer);
       void supabase.removeChannel(channel);
     };
   }, [circle?.id]);
