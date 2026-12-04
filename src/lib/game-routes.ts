@@ -1,4 +1,4 @@
-import { GameType } from "@/lib/games";
+import { GameType, isGameAvailable } from "@/lib/games";
 import { EMPTY_BOARD } from "@/lib/tic-tac-toe";
 import { C4_EMPTY } from "@/lib/connect-four";
 import { initialCheckers } from "@/lib/checkers";
@@ -44,6 +44,7 @@ export const GAME_PATHS: Record<GameType, string> = {
 };
 
 export function gameRoute(type: GameType, id?: string) {
+  if (!isGameAvailable(type)) return "/games";
   const base = `/games/${GAME_PATHS[type]}`;
   return id ? `${base}/${id}` : base;
 }
