@@ -27,6 +27,7 @@ interface RadioContextType {
   currentTrack: RadioTrack | null;
   queue: RadioTrack[];
   allTracks: RadioTrack[];
+  catalogTracks: RadioTrack[];
   play: () => void;
   pause: () => void;
   toggle: () => void;
@@ -214,7 +215,8 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   // Handle audio src changes
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !currentTrack?.audio_url) return;
+    if (!audio) return;
+    if (!currentTrack?.audio_url) { audio.pause(); return; }
 
     if (audio.src !== currentTrack.audio_url) {
       audio.src = currentTrack.audio_url;
@@ -246,15 +248,12 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
     if (audioRef.current) audioRef.current.volume = volume;
   }, [volume]);
 
-  // Reset index on genre change & regenerate shuffle
+  // Explicit selection handlers own playback/index changes. Refreshing the catalog
+  // must not cancel a just-selected track.
   useEffect(() => {
-    setCurrentIndex(0);
-    setIsPlaying(false);
-    const filtered = songs.filter(
-      s => s.source === "song" && (activeGenre === "All" || s.genre === activeGenre),
-    );
-    if (shuffled && filtered.length > 0) regenerateShuffle(filtered.length);
-  }, [activeGenre, songs, shuffled, regenerateShuffle]);
+    const filtered = songs.filter(s => s.source === "song" && (activeGenre === "All" || s.genre === activeGenre));
+    if (shuffled && filtered.length !== shuffleOrder.length) regenerateShuffle(filtered.length);
+  }, [activeGenre, songs, shuffled, shuffleOrder.length, regenerateShuffle]);
 
   const fetchRadioSongs = useCallback(async () => {
     setLoading(true);
@@ -343,11 +342,13 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   const playTrack = useCallback((track: RadioTrack) => {
     setStationQueue(null);
     setStationName(null);
-    const general = songs.filter(
-      s => s.source === "song" && (activeGenre === "All" || s.genre === activeGenre),
-    );
+    const genre = activeGenre === "All" || track.genre === activeGenre ? activeGenre : track.genre;
+    const general = songs.filter(s => s.source === "song" && (genre === "All" || s.genre === genre));
     const idx = general.findIndex(s => s.id === track.id);
     if (idx >= 0) {
+      setActiveGenre(genre);
+      setShuffled(false);
+      setShuffleOrder([]);
       setCurrentIndex(idx);
       setIsPlaying(true);
     }
@@ -357,6 +358,11 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
     setStationQueue(null);
     setStationName(null);
     setActiveGenre(genre);
+    setCurrentIndex(0);
+    setIsPlaying(false);
+    setShuffled(false);
+    setShuffleOrder([]);
+    audioRef.current?.pause();
   }, []);
 
   const seek = useCallback((time: number) => {
@@ -406,7 +412,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <RadioContext.Provider value={{
-      isPlaying, currentTrack, queue, allTracks: filteredSongs,
+      isPlaying, currentTrack, queue, allTracks: filteredSongs, catalogTracks: songs.filter(s => s.source === "song"),
       play, pause, toggle, skip, previous, skipsLeft, playTrack,
       setGenreFilter, activeGenre, loading, fetchRadioSongs,
       currentTime, duration, seek,
