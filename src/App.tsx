@@ -151,19 +151,12 @@ import EventsPage from "./pages/EventsPage";
 import GamesHubPage from "./pages/games/GamesHubPage";
 import TicTacToePage from "./pages/games/TicTacToePage";
 import ConnectFourPage from "./pages/games/ConnectFourPage";
-import CheckersPage from "./pages/games/CheckersPage";
 import TriviaPage from "./pages/games/TriviaPage";
 import YajDashPage from "./pages/games/YajDashPage";
 import PoolPage from "./pages/games/PoolPage";
-import BattleshipPage from "./pages/games/BattleshipPage";
 import KnockHockeyPage from "./pages/games/KnockHockeyPage";
 import BingoPage from "./pages/games/BingoPage";
 import SugarRushPage from "./pages/games/SugarRushPage";
-import ObbyPage from "./pages/games/ObbyPage";
-import CityRunPage from "./pages/games/CityRunPage";
-import TreasureRushPage from "./pages/games/TreasureRushPage";
-import TowerEscapePage from "./pages/games/TowerEscapePage";
-import NeighborhoodPage from "./pages/games/NeighborhoodPage";
 import EventDetailPage from "./pages/EventDetailPage";
 import DealsHomePage from "./pages/deals/DealsHomePage";
 import DealDetailPage from "./pages/deals/DealDetailPage";
@@ -475,13 +468,13 @@ const ProtectedRoutes = () => {
         <Route path="/games" element={<GamesHubPage />} />
         <Route path="/games/tic-tac-toe/:id" element={<TicTacToePage />} />
         <Route path="/games/connect-four/:id" element={<ConnectFourPage />} />
-        <Route path="/games/checkers/:id" element={<CheckersPage />} />
+        <Route path="/games/checkers/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/dominoes/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/trivia/:id" element={<TriviaPage />} />
         <Route path="/games/dash" element={<YajDashPage />} />
         <Route path="/games/pool/:id" element={<PoolPage />} />
         <Route path="/games/boxing/:id" element={<Navigate to="/games" replace />} />
-        <Route path="/games/battleship/:id" element={<BattleshipPage />} />
+        <Route path="/games/battleship/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/driving/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/poker/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/pop-shot/:id" element={<Navigate to="/games" replace />} />
@@ -491,12 +484,12 @@ const ProtectedRoutes = () => {
         <Route path="/games/mini-golf/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/snake-royale/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/sugar-rush/:id" element={<SugarRushPage />} />
-        <Route path="/games/obby/:id" element={<ObbyPage />} />
-        <Route path="/games/city-run/:id" element={<CityRunPage />} />
-        <Route path="/games/treasure-rush/:id" element={<TreasureRushPage />} />
-        <Route path="/games/tower-escape/:id" element={<TowerEscapePage />} />
+        <Route path="/games/obby/:id" element={<Navigate to="/games" replace />} />
+        <Route path="/games/city-run/:id" element={<Navigate to="/games" replace />} />
+        <Route path="/games/treasure-rush/:id" element={<Navigate to="/games" replace />} />
+        <Route path="/games/tower-escape/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/survival-island/:id" element={<Navigate to="/games" replace />} />
-        <Route path="/games/neighborhood/:id" element={<NeighborhoodPage />} />
+        <Route path="/games/neighborhood/:id" element={<Navigate to="/games" replace />} />
 
         <Route path="/deals" element={<DealsHomePage />} />
         <Route path="/deals/my" element={<MyDealsPage />} />
