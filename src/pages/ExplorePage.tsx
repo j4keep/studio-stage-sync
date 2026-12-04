@@ -166,7 +166,7 @@ function ExploreArtwork({ item, featured = false }: { item: ExploreItem; feature
       draggable={false}
       loading="lazy"
       onError={() => setFailed(true)}
-      className={`pointer-events-none shrink-0 object-contain ${featured ? "h-[78px] w-[78px]" : "h-[70px] w-[70px]"}`}
+      className={`pointer-events-none shrink-0 object-contain ${featured ? "h-[78px] w-[78px]" : item.id === "local-help" ? "h-[70px] w-[70px] scale-[1.16] origin-center" : "h-[70px] w-[70px]"}`}
     />
   );
 }
