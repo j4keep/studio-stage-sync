@@ -255,7 +255,7 @@ export default function GigBoardPage() {
                     <GigDistance gigLocation={g.location} viewer={localArea} compact />
                   </div>
                   <span className="mt-1 inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold">
-                    {URGENCY_OPTIONS.find((u) => u.id === g.urgency)?.label ?? g.urgency}
+                    {inProgress ? "Helper accepted · unavailable" : (URGENCY_OPTIONS.find((u) => u.id === g.urgency)?.label ?? g.urgency)}
                   </span>
                 </div>
               </button>
