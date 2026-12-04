@@ -12,12 +12,25 @@ export function useTurnGame(id: string | undefined, userId: string | undefined) 
   const statusRef = useRef<string | null>(null);
   statusRef.current = game?.status ?? null;
 
+  const requestVersion = useRef(0);
+  const currentId = useRef(id);
+  currentId.current = id;
   const refresh = useCallback(async () => {
     if (!id) return;
-    const { game: g, players: p } = await loadGame(id);
-    setGame(g);
-    setPlayers(p);
-    setLoading(false);
+    const version = ++requestVersion.current;
+    try {
+      const { game: g, players: p } = await loadGame(id);
+      if (currentId.current !== id || version !== requestVersion.current) return;
+      setGame(prev => {
+        if (prev?.id === g?.id && prev?.game_type === "pool" && g) {
+          if ((prev.game_state?.moveNumber ?? 0) > (g.game_state?.moveNumber ?? 0)) return prev;
+          if (prev.status === "completed" && g.status !== "completed") return prev;
+        }
+        return g;
+      });
+      setPlayers(p);
+    } catch { /* Retain the last confirmed board during a temporary network failure. */ }
+    finally { if (currentId.current === id && version === requestVersion.current) setLoading(false); }
   }, [id]);
 
   useEffect(() => {
@@ -63,7 +76,7 @@ export function useTurnGame(id: string | undefined, userId: string | undefined) 
       if (document.visibilityState !== "visible") return;
       if (statusRef.current === "completed" || statusRef.current === "cancelled") return;
       void refresh();
-    }, 8000);
+    }, 4000);
     return () => {
       document.removeEventListener("visibilitychange", onWake);
       window.removeEventListener("focus", onWake);
