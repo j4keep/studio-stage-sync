@@ -54,16 +54,6 @@ const CARDS: CardDef[] = [
   { type: "yaj_dash", title: "YAJ Dash", players: "Solo", image: dashArt, category: "Arcade" },
 ];
 
-const CATEGORIES: Category[] = (["Board", "Strategy", "Action", "Sports", "Arcade", "Puzzle", "Card", "Adventure"] as Category[]).filter(category => CARDS.some(card => card.category === category));
-
-/** YAJ Adventures — the original-IP adventure line-up. The rest are planned titles that
- *  reuse the same movement/collision/score/power-up systems. */
-const ADVENTURE_TYPES: GameType[] = ["sugar_rush"];
-const ADVENTURE_CARDS: CardDef[] = ADVENTURE_TYPES.map((t) => CARDS.find((c) => c.type === t)!).filter(Boolean);
-
-const ADVENTURES_COMING_SOON: { title: string; blurb: string; image: string }[] = [];
-
-
 export default function GamesHubPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -75,7 +65,6 @@ export default function GamesHubPage() {
   const [loading, setLoading] = useState(true);
   const [openingType, setOpeningType] = useState<GameType | null>(null);
   const [respondingInviteId, setRespondingInviteId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Category | "All">("All");
   const [activeGamesOpen, setActiveGamesOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [endingId, setEndingId] = useState<string | null>(null);
@@ -217,11 +206,6 @@ export default function GamesHubPage() {
       setRespondingInviteId(null);
     }
   };
-
-  const visibleCards =
-    filter === "All"
-      ? CARDS.filter((card) => !ADVENTURE_TYPES.includes(card.type))
-      : CARDS.filter((card) => card.category === filter);
 
   const renderCard = (card: CardDef) => {
     const inProgress = activeGames.find((g) => g.game_type === card.type);
@@ -473,65 +457,8 @@ export default function GamesHubPage() {
               </div>
             </section>
 
-            {/* YAJ Adventures — original YAJ arcade/adventure titles, City Run first. */}
-            <section>
-              <div className="flex items-end justify-between">
-                <div>
-                  <h2 className="text-[13px] font-black uppercase tracking-[0.12em] text-primary">YAJ Adventures</h2>
-                  <p className="text-[11px] text-muted-foreground">Original YAJ arcade adventures</p>
-                </div>
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                {ADVENTURE_CARDS.map(renderCard)}
-                {ADVENTURES_COMING_SOON.map((a) => (
-                  <div
-                    key={a.title}
-                    className="relative flex aspect-[3/4] flex-col justify-end overflow-hidden rounded-2xl border border-white/10 p-3 shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
-                  >
-                    <img
-                      src={a.image}
-                      alt={`${a.title} cover art`}
-                      loading="lazy"
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/92 via-black/30 to-black/10" />
-                    <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white backdrop-blur-sm">
-                      Soon
-                    </span>
-                    <p
-                      className="relative text-base font-black italic uppercase leading-[0.95] tracking-tight text-white"
-                      style={{ textShadow: "0 2px 0 rgba(0,0,0,0.55), 0 6px 16px rgba(0,0,0,0.7)" }}
-                    >
-                      {a.title}
-                    </p>
-                    <p className="relative mt-1 text-[10px] font-bold text-white/70">{a.blurb}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section>
-
-              <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-                {(["All", ...CATEGORIES] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setFilter(c)}
-                    className="shrink-0 rounded-full border px-3 py-1.5 text-xs font-black transition"
-                    style={
-                      filter === c
-                        ? { borderColor: "hsl(var(--primary))", background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }
-                        : { borderColor: "hsl(var(--border))", background: "transparent", color: "hsl(var(--muted-foreground))" }
-                    }
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-3">{visibleCards.map(renderCard)}</div>
+            <section aria-label="All games">
+              <div className="grid grid-cols-2 gap-3">{CARDS.map(renderCard)}</div>
             </section>
           </>
         )}
