@@ -16,6 +16,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import {
   LOCAL_HELP_CATEGORIES,
+  FINANCIAL_HELP_CATEGORY_IDS,
   PROJECT_TYPES,
   WORK_FOCUS,
   defaultServiceMap,
@@ -392,6 +393,18 @@ export default function LocalHelpBusinessPage() {
                 );
               })}
             </div>
+            {categories.some((id) => FINANCIAL_HELP_CATEGORY_IDS.has(id)) && (
+              <div className="mt-3 space-y-1 rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:bg-amber-950/20 dark:text-amber-100">
+                <p className="font-bold">Financial service provider requirements</p>
+                <p>List only services you are qualified and legally permitted to perform. Add your relevant CPA, EA, bookkeeping or counseling qualifications in the credentials section. Credentials you enter are not automatically verified by YAJ.</p>
+                {categories.includes("tax-preparation") && (
+                  <p>Paid federal tax preparers generally must maintain a current IRS PTIN. Do not request tax returns, Social Security numbers or bank credentials in YAJ messages.</p>
+                )}
+                {categories.includes("credit-services") && (
+                  <p>Do not promise credit score increases or removal of accurate credit information. Follow credit repair and consumer protection laws, including applicable advance-fee restrictions.</p>
+                )}
+              </div>
+            )}
           </section>
 
           {/* Branding */}
