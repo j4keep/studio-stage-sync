@@ -36,55 +36,33 @@ import BoostAdOverlay from "@/components/BoostAdOverlay";
 import RadioWelcomeSheet from "@/components/radio/RadioWelcomeSheet";
 
 const RADIO_GENRE_FILTERS = ["All", ...GENRES.filter((g) => g !== "Beats")];
-// Original YAJ editorial illustrations: independent of user-uploaded album covers.
-const GENRE_ART: Record<string, { bg: string; ink: string; accent: string; skin: string; kind: string }> = {
-  "All": { bg: "#E3F4ED", ink: "#164B44", accent: "#31A894", skin: "#B97851", kind: "dj" },
-  "Country": { bg: "#F8E8CE", ink: "#644226", accent: "#D39543", skin: "#E3A879", kind: "guitar" },
-  "R&B & Soul": { bg: "#F3E4F5", ink: "#603667", accent: "#B777B8", skin: "#8C5035", kind: "singer" },
-  "Gospel": { bg: "#FFF0C9", ink: "#73501D", accent: "#E3A64B", skin: "#A96845", kind: "choir" },
-  "Future Pop": { bg: "#FCE6E2", ink: "#8A3A43", accent: "#ED8D87", skin: "#E6AA85", kind: "singer" },
-  "Hip Hop/Rap": { bg: "#E9E4FA", ink: "#4D397C", accent: "#8D79C9", skin: "#855039", kind: "rapper" },
-  "Rock": { bg: "#F7DFDA", ink: "#7A3631", accent: "#D86C55", skin: "#D69B73", kind: "guitar" },
-  "Jazz": { bg: "#E1EEF9", ink: "#234E70", accent: "#68A4CE", skin: "#986044", kind: "sax" },
-  "Electronic": { bg: "#DDF1EF", ink: "#215D62", accent: "#54B6B5", skin: "#C88761", kind: "dj" },
-  "Classical": { bg: "#F0E9DC", ink: "#56483A", accent: "#BCA47E", skin: "#D6A184", kind: "piano" },
-  "Haitian": { bg: "#E2ECFA", ink: "#344B83", accent: "#DF776D", skin: "#875238", kind: "drum" },
-  "Afrobeat": { bg: "#F8EACD", ink: "#6D471D", accent: "#DDA34D", skin: "#75442E", kind: "drum" },
-  "Latin Music": { bg: "#FBE6D9", ink: "#8A432C", accent: "#E58C55", skin: "#BF7850", kind: "drum" },
-  "Reggae": { bg: "#E5EFCE", ink: "#45602E", accent: "#8FAE51", skin: "#865235", kind: "guitar" },
+// A restrained editorial palette with original instrument silhouettes.
+const GENRE_ART: Record<string, { color: string; kind: string; subtitle: string }> = {
+  All: { color: "#397E79", kind: "record", subtitle: "Explore the catalog" },
+  Country: { color: "#9D7953", kind: "guitar", subtitle: "Country sounds" },
+  "R&B & Soul": { color: "#79596C", kind: "mic", subtitle: "Rhythm and soul" },
+  Gospel: { color: "#A38A56", kind: "mic", subtitle: "Faith and inspiration" },
+  "Future Pop": { color: "#A16C83", kind: "record", subtitle: "Modern melodies" },
+  "Hip Hop/Rap": { color: "#57647B", kind: "headphones", subtitle: "Beats and bars" },
+  Rock: { color: "#985B50", kind: "guitar", subtitle: "Guitars and energy" },
+  Jazz: { color: "#537C96", kind: "sax", subtitle: "Improvisation and groove" },
+  Electronic: { color: "#567F86", kind: "synth", subtitle: "Electronic sounds" },
+  Classical: { color: "#8C8172", kind: "piano", subtitle: "Timeless compositions" },
+  Haitian: { color: "#526C91", kind: "drum", subtitle: "Sounds of Haiti" },
+  Afrobeat: { color: "#9A7047", kind: "drum", subtitle: "Rhythm and movement" },
+  "Latin Music": { color: "#A56850", kind: "guitar", subtitle: "Latin rhythms" },
+  Reggae: { color: "#748259", kind: "record", subtitle: "Island rhythms" },
 };
-function GenreIllustration({ art }: { art: typeof GENRE_ART[string] }) {
-  const { ink, accent, skin, kind } = art;
-  const guitar = kind === "guitar";
-  const dj = kind === "dj";
-  const drum = kind === "drum";
-  const piano = kind === "piano";
-  const sax = kind === "sax";
-  const choir = kind === "choir";
+function GenreIllustration({ kind }: { kind: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 180 120" className="h-full w-full" fill="none">
-      <ellipse cx="108" cy="110" rx="66" ry="7" fill={ink} opacity=".09" />
-      <circle cx="116" cy="61" r="49" fill={accent} opacity=".23" />
-      <path d="M17 79Q33 65 48 79M141 21q10-10 21 0" stroke={accent} strokeWidth="3" strokeLinecap="round" />
-      <circle cx="36" cy="39" r="4" fill={accent} />
-      <path d="M153 44v-14l9-3v13" stroke={ink} strokeWidth="2.5" strokeLinecap="round" opacity=".55"/>
-      <ellipse cx="149" cy="45" rx="5" ry="3" fill={ink} opacity=".55"/>
-      {choir && <g opacity=".8"><circle cx="62" cy="48" r="12" fill={skin}/><path d="M45 91V73q17-21 34 0v18" fill={accent}/><circle cx="146" cy="46" r="12" fill="#C78C67"/><path d="M129 91V72q17-20 34 0v19" fill={accent}/></g>}
-      <path d="M80 108 84 72q4-16 24-17 23 0 31 17l9 36" fill={accent}/>
-      <path d="M101 54v10q8 8 16 0V51" fill={skin}/>
-      <ellipse cx="109" cy="38" rx="19" ry="23" fill={skin}/>
-      <path d="M91 39q-7-25 13-28 24-5 25 23l-8-10q-12 8-30 7" fill={ink}/>
-      {kind === "rapper" && <path d="M88 27q1-18 22-18 21 0 23 18h-17l-29 5z" fill={ink}/>}
-      {kind === "guitar" && <path d="M83 24h51l-10-6-4-14H99l-5 14z" fill={ink}/>}
-      {dj && <g stroke={ink} strokeWidth="5"><path d="M88 39v-8a21 21 0 0 1 42 0v8"/><path d="M88 35v13m42-13v13" strokeLinecap="round"/></g>}
-      <circle cx="102" cy="39" r="1.6" fill={ink}/><circle cx="116" cy="39" r="1.6" fill={ink}/>
-      <path d="M104 48q5 4 10-1" stroke={ink} strokeWidth="1.7" strokeLinecap="round"/>
-      <path d="M90 72 73 91 99 98M133 72l15 17-21 8" stroke={skin} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round"/>
-      {guitar ? <g transform="rotate(-24 113 91)"><path d="M101 74q-14-9-20 1-4 8 2 15-13 12-4 22 11 10 22-1 12 4 16-8 4-13-10-16z" fill="#FFF6DD" stroke={ink} strokeWidth="2"/><rect x="102" y="84" width="56" height="8" rx="3" fill={ink}/><circle cx="99" cy="94" r="7" fill={ink}/><path d="M93 87h66m-66 4h66" stroke="#D9B77F" strokeWidth="1"/></g>
-      : dj || piano ? <g><rect x="61" y="88" width="104" height="26" rx="5" fill={ink}/>{dj ? <><circle cx="83" cy="101" r="10" fill="#F6F1E7"/><circle cx="143" cy="101" r="10" fill="#F6F1E7"/><circle cx="83" cy="101" r="3" fill={accent}/><circle cx="143" cy="101" r="3" fill={accent}/><path d="M103 95v12m10-12v12m10-12v12" stroke={accent} strokeWidth="2"/></> : Array.from({length:10},(_,i)=><rect key={i} x={66+i*9} y="92" width="7" height="17" rx="1" fill="#FFF9EF"/>)}</g>
-      : drum ? <g><path d="M88 91l5 24h29l6-24" fill={ink}/><ellipse cx="108" cy="91" rx="21" ry="7" fill="#FFF0CF" stroke={ink} strokeWidth="2"/><path d="m94 97 9 15 10-15 9 15" stroke={accent} strokeWidth="2"/></g>
-      : sax ? <g><path d="m117 49 9 11v33q0 15-13 15-15 0-15-14v-7" stroke="#D99C35" strokeWidth="8" strokeLinecap="round"/><path d="m90 84 16 0-3 10H94z" fill="#F2C46B" stroke={ink} strokeWidth="1.5"/><path d="M121 72h6m-6 8h6m-6 8h6" stroke={ink} strokeWidth="2"/></g>
-      : <g><path d="m83 91 34-44" stroke={ink} strokeWidth="6" strokeLinecap="round"/><rect x="109" y="41" width="18" height="11" rx="5" transform="rotate(-48 118 46)" fill={ink}/><path d="M79 97l-7 10" stroke={ink} strokeWidth="2"/></g>}
+    <svg aria-hidden="true" viewBox="0 0 120 120" fill="none" className="h-full w-full" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      {kind === "record" ? <g transform="rotate(-14 60 60)"><circle cx="60" cy="60" r="48" fill="currentColor" opacity=".15" stroke="none"/><circle cx="60" cy="60" r="43" strokeWidth="1.4"/><circle cx="60" cy="60" r="36" opacity=".5"/><circle cx="60" cy="60" r="29" opacity=".5"/><circle cx="60" cy="60" r="20" strokeWidth="1.5"/><circle cx="60" cy="60" r="4" fill="currentColor"/><path d="M25 42a40 40 0 0 1 33-22M70 98a39 39 0 0 0 29-28" strokeWidth="3" opacity=".45"/></g>
+      : kind === "guitar" ? <g transform="rotate(33 60 60)"><path d="M48 56c-8-10-24-5-25 8-1 8 5 11 2 17-10 15 1 30 20 30s30-15 20-30c-3-6 3-9 2-17-1-13-17-18-25-8" fill="currentColor" fillOpacity=".12" strokeWidth="2"/><rect x="40" y="15" width="10" height="57" rx="2" strokeWidth="2"/><rect x="36" y="5" width="18" height="17" rx="4" strokeWidth="2"/><circle cx="45" cy="77" r="10" strokeWidth="2"/><path d="M35 94h20M42 18v76m6-76v76M39 31h12m-12 8h12m-12 8h12" strokeWidth="1.2"/></g>
+      : kind === "mic" ? <g transform="rotate(30 60 60)"><rect x="43" y="9" width="34" height="57" rx="17" fill="currentColor" fillOpacity=".12" strokeWidth="2"/><path d="M49 23h22m-24 7h26m-26 7h26m-26 7h26m-24 7h22M37 49v7a23 23 0 0 0 46 0v-7M60 79v29m-17 0h34" strokeWidth="2"/></g>
+      : kind === "headphones" ? <g><path d="M18 70V52a42 42 0 0 1 84 0v18M27 65V52a33 33 0 0 1 66 0v13" strokeWidth="3"/><rect x="13" y="59" width="22" height="41" rx="10" fill="currentColor" fillOpacity=".15" strokeWidth="2"/><rect x="85" y="59" width="22" height="41" rx="10" fill="currentColor" fillOpacity=".15" strokeWidth="2"/><path d="M23 66v26m74-26v26" strokeWidth="2"/></g>
+      : kind === "sax" ? <g transform="rotate(13 60 60)"><path d="M83 13H68q-9 0-9 10v65q0 16-16 16T27 88V70" strokeWidth="12" opacity=".18"/><path d="M83 13H68q-9 0-9 10v65q0 16-16 16T27 88V70" strokeWidth="2.5"/><path d="M17 60h21l-5 15H22z" fill="currentColor" fillOpacity=".14" strokeWidth="2"/><path d="M54 34h10m-10 12h10m-10 12h10m-10 12h10M83 9v8" strokeWidth="2.5"/></g>
+      : kind === "drum" ? <g><path d="M20 42 35 107h50l15-65" fill="currentColor" fillOpacity=".13" strokeWidth="2"/><ellipse cx="60" cy="42" rx="40" ry="14" strokeWidth="2"/><ellipse cx="60" cy="42" rx="32" ry="9" opacity=".6"/><path d="m28 55 15 49 17-48 17 48 15-49M31 91h58M25 12l62 23M95 9 42 33" strokeWidth="2.2"/></g>
+      : <g transform="rotate(-12 60 60)"><rect x="8" y="31" width="104" height="67" rx="5" fill="currentColor" fillOpacity=".1" strokeWidth="2"/><path d="M9 49h102" strokeWidth="2"/>{Array.from({length:8},(_,i)=><path key={i} d={`M${20+i*11} 50v47`} strokeWidth="1.4"/>)}{[0,1,3,4,5].map(i=><rect key={i} x={16+i*11} y="50" width="7" height="28" rx="1" fill="currentColor" stroke="none"/>)}{kind==="synth"&&<path d="M19 40h20m8 0h20m8 0h24" strokeWidth="3"/>}</g>}
     </svg>
   );
 }
@@ -300,14 +278,15 @@ const RadioPage = () => {
           {!searchMatches.length && <p className="py-8 text-center text-sm text-muted-foreground">No matching songs yet.</p>}
         </> : <>
           {recommended.length > 0 && <section className="mb-6"><h2 className="mb-3 text-lg font-black">Recommended for you</h2>{renderTrackRows(recommended.slice(0, 4))}</section>}
-          <div className="mb-4"><YajRadioWordmark size="md" /><p className="mt-1 text-xs text-muted-foreground">Find your sound. Explore every genre.</p></div>
+          <div className="mb-5 flex items-end justify-between gap-3"><div><YajRadioWordmark size="md" /><h2 className="mt-3 text-xl font-bold tracking-tight">Explore genres</h2></div></div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {genreCards.map(genre => {
-              const art = GENRE_ART[genre] || GENRE_ART.All;
-              return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="relative flex min-h-[158px] flex-col overflow-hidden rounded-[22px] p-3 text-left shadow-sm transition active:scale-[0.98] sm:min-h-[180px]" style={{ backgroundColor: art.bg, color: art.ink }}>
-                <span className="relative z-10 text-[15px] font-black leading-tight sm:text-lg">{genre === "All" ? "All Music" : genre}</span>
-                <span className="relative mt-1 text-[9px] font-semibold uppercase tracking-wider opacity-70">YAJ Radio</span>
-                <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[112px] sm:h-[130px]"><GenreIllustration art={art} /></span>
+              const art = GENRE_ART[genre] || { ...GENRE_ART.All, subtitle: "Explore this genre" };
+              return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="group relative isolate flex min-h-[124px] flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-3.5 text-left shadow-sm transition hover:shadow-md active:scale-[0.98] sm:min-h-[150px]">
+                <span className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: art.color }} aria-hidden="true"/>
+                <span className="pointer-events-none absolute -bottom-5 -right-4 h-[112px] w-[112px] opacity-[0.18] sm:h-[135px] sm:w-[135px]" style={{ color: art.color }}><GenreIllustration kind={art.kind} /></span>
+                <span className="relative z-10 pr-1 text-[16px] font-bold leading-tight tracking-tight text-foreground sm:text-lg">{genre === "All" ? "All Music" : genre}</span>
+                <span className="relative z-10 mt-4 flex items-end justify-between gap-1"><span className="max-w-[75%] text-[11px] leading-tight text-muted-foreground">{art.subtitle}</span><span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground"><svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round"/></svg></span></span>
               </button>;
             })}
           </div>
