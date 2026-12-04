@@ -19,6 +19,13 @@ import {
   Library,
   Upload,
   RadioTower,
+  X,
+  Headphones,
+  Guitar,
+  Mic2,
+  Piano,
+  Disc3,
+  AudioLines,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -35,6 +42,18 @@ import BoostAdOverlay from "@/components/BoostAdOverlay";
 import RadioWelcomeSheet from "@/components/radio/RadioWelcomeSheet";
 
 const RADIO_GENRE_FILTERS = ["All", ...GENRES.filter((g) => g !== "Beats")];
+const GENRE_ART = [
+  { color: "#a66be8", icon: Mic2 }, { color: "#eaa74e", icon: Guitar },
+  { color: "#36b9bc", icon: Headphones }, { color: "#e8c65c", icon: Music },
+  { color: "#ec6ca9", icon: Mic2 }, { color: "#a66be8", icon: AudioLines },
+  { color: "#ef7777", icon: Guitar }, { color: "#5f9df5", icon: Piano },
+  { color: "#f06bb4", icon: Disc3 }, { color: "#89aef6", icon: Piano },
+];
+type Taste = Record<string, number>;
+const tasteKey = (kind: string, value: string) => kind + ":" + value.toLowerCase();
+function readTaste(key: string): Taste {
+  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }
+}
 
 const SEEK_WAVE_BARS = Array.from({ length: 88 }, (_, index) => {
   const seed = (index * 17 + 23) % 100;
@@ -65,6 +84,8 @@ const RadioPage = () => {
     currentTrack,
     queue,
     allTracks,
+    catalogTracks,
+    stationMode,
     toggle,
     skip,
     previous,
@@ -85,8 +106,8 @@ const RadioPage = () => {
   } = useRadio();
 
   useEffect(() => {
-    if (allTracks.length === 0) void fetchRadioSongs();
-  }, [allTracks.length, fetchRadioSongs]);
+    void fetchRadioSongs();
+  }, [fetchRadioSongs, user?.id]);
 
   const songIds = allTracks.filter((s) => s.source !== "podcast").map((s) => s.id);
   const podcastIds = allTracks.filter((s) => s.source === "podcast").map((s) => s.id);
@@ -107,6 +128,38 @@ const RadioPage = () => {
   const swipeStartX = useRef<number | null>(null);
   const swipeStartY = useRef<number | null>(null);
   const seekGestureLockRef = useRef(false);
+
+  const preferenceKey = "yaj-radio-taste:" + (user?.id || "guest");
+  const [taste, setTaste] = useState<Taste>(() => readTaste(preferenceKey));
+  const tasteOwner = useRef(preferenceKey);
+  const listenedRef = useRef("");
+  const [browseGenre, setBrowseGenre] = useState<string | null>(null);
+  useEffect(() => {
+    tasteOwner.current = preferenceKey;
+    setTaste(readTaste(preferenceKey));
+    listenedRef.current = "";
+  }, [preferenceKey]);
+  const remember = (genre: string, artist: string, weight: number) => {
+    const key = preferenceKey;
+    setTaste(prev => {
+      const next = { ...prev };
+      for (const k of [genre && genre !== "All" ? tasteKey("genre", genre) : "", artist ? tasteKey("artist", artist) : ""].filter(Boolean)) {
+        next[k] = Math.min(1000, (next[k] || 0) + weight);
+      }
+      try { if (tasteOwner.current === key) localStorage.setItem(key, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  useEffect(() => {
+    if (stationMode || !currentTrack || currentTrack.source !== "song") return;
+    if (listenedRef.current && listenedRef.current !== currentTrack.id && currentTime < 2) listenedRef.current = "";
+    if (!isPlaying || currentTime < 15 || listenedRef.current === currentTrack.id) return;
+    listenedRef.current = currentTrack.id;
+    remember(currentTrack.genre, currentTrack.artist_name, 3);
+  }, [currentTrack?.id, currentTime, isPlaying, stationMode, preferenceKey]);
+  const recommended = useMemo(() => catalogTracks.filter(t => t.audio_url && t.id !== currentTrack?.id)
+    .map(t => ({ t, score: (taste[tasteKey("genre", t.genre)] || 0) + 2 * (taste[tasteKey("artist", t.artist_name)] || 0) }))
+    .filter(x => x.score > 0).sort((a,b) => b.score - a.score).slice(0, 8).map(x => x.t), [catalogTracks, taste, currentTrack?.id]);
 
   const trackComments = currentTrack ? comments[currentTrack.id] || [] : [];
 
@@ -166,16 +219,68 @@ const RadioPage = () => {
 
   const searchMatches = useMemo(() => {
     const q = radioSearchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return allTracks
-      .filter(
-        (t) =>
-          t.title.toLowerCase().includes(q) ||
-          t.artist_name.toLowerCase().includes(q) ||
-          ((t as any).album || "").toLowerCase().includes(q),
-      )
-      .slice(0, 10);
-  }, [allTracks, radioSearchQuery]);
+    const pool = catalogTracks.filter(t => t.audio_url && (!browseGenre || browseGenre === "All" || t.genre === browseGenre));
+    if (!q) return browseGenre ? pool : [];
+    const rank = (t: typeof pool[number]) => {
+      const fields = [t.title, t.artist_name, t.album, t.genre].map(v => (v || "").toLowerCase());
+      return fields.some(v => v.startsWith(q)) ? 0 : fields.some(v => v.split(/\s+/).some(w => w.startsWith(q))) ? 1 : fields.some(v => v.includes(q)) ? 2 : 3;
+    };
+    return pool.filter(t => rank(t) < 3).sort((a,b) => rank(a)-rank(b) || a.title.localeCompare(b.title)).slice(0, 60);
+  }, [catalogTracks, radioSearchQuery, browseGenre]);
+  const openSearch = () => { setRadioSearchQuery(""); setBrowseGenre(null); setShowRadioSearch(true); };
+  const chooseTrack = (t: typeof catalogTracks[number]) => {
+    remember(t.genre, t.artist_name, 2);
+    playTrack(t);
+    setShowRadioSearch(false);
+  };
+  const genreCards = Array.from(new Set([...RADIO_GENRE_FILTERS.filter(g => g !== "All Music"), ...catalogTracks.map(t => t.genre).filter(g => Boolean(g) && g !== "All Music")]));
+  const renderTrackRows = (tracks: typeof catalogTracks) => (
+    <div className="space-y-1">
+      {tracks.map(t => (
+        <button key={t.id} type="button" onClick={() => chooseTrack(t)} className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-muted">
+          <img src={t.cover_url} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{t.artist_name} · {t.genre}</span></span>
+          <Play className="h-5 w-5 shrink-0 text-primary" />
+        </button>
+      ))}
+    </div>
+  );
+  const searchScreen = (
+    <div className="min-h-[65dvh] bg-background pb-32 text-foreground">
+      <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
+        <button type="button" onClick={() => { setShowRadioSearch(false); setRadioSearchQuery(""); setBrowseGenre(null); }} aria-label="Close radio search" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted"><ChevronDown className="h-5 w-5" /></button>
+        <div className="relative flex-1"><Search className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
+          <input value={radioSearchQuery} onChange={e => { setRadioSearchQuery(e.target.value); setBrowseGenre(null); }} placeholder="Search songs, artists or albums" className="h-11 w-full rounded-full bg-muted pl-10 pr-10 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+          {radioSearchQuery && <button type="button" onClick={() => setRadioSearchQuery("")} aria-label="Clear search" className="absolute right-3 top-3"><X className="h-5 w-5" /></button>}
+        </div>
+      </div>
+      <div className="px-4 pt-5">
+        {radioSearchQuery.trim() || browseGenre ? <>
+          <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-black">{browseGenre || "Search results"}</h2>{browseGenre && <button type="button" onClick={() => setBrowseGenre(null)} className="text-xs font-bold text-primary">All categories</button>}</div>
+          {renderTrackRows(searchMatches)}
+          {!searchMatches.length && <p className="py-8 text-center text-sm text-muted-foreground">No matching songs yet.</p>}
+        </> : <>
+          {recommended.length > 0 && <section className="mb-6"><h2 className="mb-3 text-lg font-black">Recommended for you</h2>{renderTrackRows(recommended.slice(0, 4))}</section>}
+          <h2 className="mb-4 text-2xl font-black">YAJ Radio</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {genreCards.map((genre, i) => {
+              const art = GENRE_ART[i % GENRE_ART.length];
+              const ArtIcon = art.icon;
+              const cover = catalogTracks.find(t => t.genre === genre && t.cover_url)?.cover_url;
+              return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border bg-[#25232b] p-3 text-left text-white" style={{ borderColor: art.color + "99" }}>
+                <span className="relative z-10 text-base font-black leading-tight">{genre === "All" ? "All Music" : genre}</span>
+                <span aria-hidden="true" className="absolute -bottom-8 -right-5 h-32 w-32 rotate-[-25deg] rounded-[35%] opacity-60" style={{ background: "repeating-linear-gradient(90deg, transparent 0 9px, "+art.color+" 10px 11px)", border: "1px solid "+art.color }} />
+                <span aria-hidden="true" className="absolute bottom-2 right-2 flex h-20 w-20 rotate-[-10deg] items-center justify-center overflow-hidden rounded-2xl" style={{ backgroundColor: art.color }}>
+                  {cover ? <img src={cover} alt="" className="h-full w-full object-cover opacity-80 mix-blend-multiply" /> : <ArtIcon className="h-12 w-12 text-black/75" strokeWidth={1.4} />}
+                </span>
+              </button>;
+            })}
+          </div>
+        </>}
+      </div>
+      {currentTrack && !stationMode && <div className="sticky bottom-0 mx-3 mt-5 flex items-center gap-3 rounded-2xl border border-border bg-card p-2 shadow-lg"><img src={currentTrack.cover_url} alt="" className="h-10 w-10 rounded-lg object-cover" /><button type="button" onClick={() => setShowRadioSearch(false)} className="min-w-0 flex-1 text-left"><span className="block truncate text-xs font-bold">{currentTrack.title}</span><span className="block truncate text-xs text-muted-foreground">{currentTrack.artist_name}</span></button><button type="button" onClick={toggle} aria-label={isPlaying ? "Pause" : "Play"} className="p-2">{isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}</button></div>}
+    </div>
+  );
 
   const seekByClientX = (clientX: number) => {
     const rect = seekAreaRef.current?.getBoundingClientRect();
@@ -263,6 +368,8 @@ const RadioPage = () => {
     );
   }
 
+  if (showRadioSearch) return searchScreen;
+
   if (!currentTrack) {
     return (
       <div className="flex min-h-screen flex-col bg-background px-4 pt-4 lg:min-h-[calc(100dvh-3.5rem-1.5rem)] lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-6">
@@ -282,7 +389,7 @@ const RadioPage = () => {
           <div className="flex items-center justify-center">
             <YajRadioWordmark size="sm" className="leading-none" />
           </div>
-          <div className="h-11 w-11" aria-hidden="true" />
+          <button type="button" onClick={openSearch} aria-label="Search radio" className="flex h-11 w-11 items-center justify-center rounded-full bg-muted"><Search className="h-5 w-5" /></button>
         </div>
         <div className="mb-4 grid grid-cols-2 gap-2">
           <button
@@ -326,22 +433,6 @@ const RadioPage = () => {
           </span>
           <RadioTower className="h-5 w-5 text-primary" />
         </button>
-        <div className="mb-6 flex w-full gap-2 overflow-x-auto pb-1 scrollbar-hide">
-          {RADIO_GENRE_FILTERS.map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setGenreFilter(g)}
-              className={`whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-medium transition-all ${
-                activeGenre === g
-                  ? "gradient-primary text-primary-foreground glow-primary"
-                  : "border border-border bg-card text-muted-foreground"
-              }`}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
         <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
           <Music className="mb-3 h-10 w-10 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
@@ -563,6 +654,9 @@ const RadioPage = () => {
         </button>
       </div>
 
+      {recommended.length > 0 && (
+        <section className="mt-6"><h3 className="mb-2 text-sm font-black">Recommended for you</h3>{renderTrackRows(recommended.slice(0, 4))}</section>
+      )}
       {upNext.length > 0 && (
         <div className="mt-6">
           <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-muted-foreground">Up next</p>
@@ -611,7 +705,7 @@ const RadioPage = () => {
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setShowRadioSearch(!showRadioSearch)}
+              onClick={openSearch}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-muted"
               aria-label="Search radio"
             >
@@ -666,61 +760,6 @@ const RadioPage = () => {
           </button>
         </div>
 
-        {showRadioSearch && (
-          <div className="relative mb-3">
-            <input
-              autoFocus
-              placeholder="Search by song, artist, or album…"
-              value={radioSearchQuery}
-              onChange={(e) => setRadioSearchQuery(e.target.value)}
-              className="h-11 w-full rounded-xl border border-border bg-muted px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-primary/30"
-            />
-            {radioSearchQuery.trim() && (
-              <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-30 max-h-60 overflow-y-auto rounded-xl border border-border bg-card shadow-lg">
-                {searchMatches.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      playTrack(t);
-                      setShowRadioSearch(false);
-                      setRadioSearchQuery("");
-                    }}
-                    className="flex w-full items-center gap-3 p-2.5 text-left transition hover:bg-primary/5"
-                  >
-                    <img src={t.cover_url} alt="" className="h-9 w-9 rounded-lg object-cover" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-foreground">{t.title}</p>
-                      <p className="truncate text-[10px] text-muted-foreground">
-                        {t.artist_name} · {(t as any).album || "Unknown Album"}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-                {searchMatches.length === 0 && (
-                  <p className="py-4 text-center text-xs text-muted-foreground">No matches found</p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
-          {RADIO_GENRE_FILTERS.map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setGenreFilter(g)}
-              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all ${
-                activeGenre === g
-                  ? "gradient-primary text-primary-foreground"
-                  : "border border-border bg-muted/70 text-muted-foreground"
-              }`}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Main YAJ Radio keeps the full interactive player:
