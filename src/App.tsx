@@ -152,24 +152,17 @@ import GamesHubPage from "./pages/games/GamesHubPage";
 import TicTacToePage from "./pages/games/TicTacToePage";
 import ConnectFourPage from "./pages/games/ConnectFourPage";
 import CheckersPage from "./pages/games/CheckersPage";
-import DominoesPage from "./pages/games/DominoesPage";
 import TriviaPage from "./pages/games/TriviaPage";
 import YajDashPage from "./pages/games/YajDashPage";
 import PoolPage from "./pages/games/PoolPage";
-import BoxingPage from "./pages/games/BoxingPage";
 import BattleshipPage from "./pages/games/BattleshipPage";
-import PokerPage from "./pages/games/PokerPage";
-import PopShotPage from "./pages/games/PopShotPage";
 import KnockHockeyPage from "./pages/games/KnockHockeyPage";
 import BingoPage from "./pages/games/BingoPage";
-import MiniGolfPage from "./pages/games/MiniGolfPage";
-import SnakeRoyalePage from "./pages/games/SnakeRoyalePage";
 import SugarRushPage from "./pages/games/SugarRushPage";
 import ObbyPage from "./pages/games/ObbyPage";
 import CityRunPage from "./pages/games/CityRunPage";
 import TreasureRushPage from "./pages/games/TreasureRushPage";
 import TowerEscapePage from "./pages/games/TowerEscapePage";
-import SurvivalIslandPage from "./pages/games/SurvivalIslandPage";
 import NeighborhoodPage from "./pages/games/NeighborhoodPage";
 import EventDetailPage from "./pages/EventDetailPage";
 import DealsHomePage from "./pages/deals/DealsHomePage";
@@ -483,26 +476,26 @@ const ProtectedRoutes = () => {
         <Route path="/games/tic-tac-toe/:id" element={<TicTacToePage />} />
         <Route path="/games/connect-four/:id" element={<ConnectFourPage />} />
         <Route path="/games/checkers/:id" element={<CheckersPage />} />
-        <Route path="/games/dominoes/:id" element={<DominoesPage />} />
+        <Route path="/games/dominoes/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/trivia/:id" element={<TriviaPage />} />
         <Route path="/games/dash" element={<YajDashPage />} />
         <Route path="/games/pool/:id" element={<PoolPage />} />
-        <Route path="/games/boxing/:id" element={<BoxingPage />} />
+        <Route path="/games/boxing/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/battleship/:id" element={<BattleshipPage />} />
         <Route path="/games/driving/:id" element={<Navigate to="/games" replace />} />
-        <Route path="/games/poker/:id" element={<PokerPage />} />
-        <Route path="/games/pop-shot/:id" element={<PopShotPage />} />
+        <Route path="/games/poker/:id" element={<Navigate to="/games" replace />} />
+        <Route path="/games/pop-shot/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/knock-hockey/:id" element={<KnockHockeyPage />} />
         <Route path="/games/bingo/:id" element={<BingoPage />} />
         <Route path="/games/word-link/:id" element={<Navigate to="/games" replace />} />
-        <Route path="/games/mini-golf/:id" element={<MiniGolfPage />} />
-        <Route path="/games/snake-royale/:id" element={<SnakeRoyalePage />} />
+        <Route path="/games/mini-golf/:id" element={<Navigate to="/games" replace />} />
+        <Route path="/games/snake-royale/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/sugar-rush/:id" element={<SugarRushPage />} />
         <Route path="/games/obby/:id" element={<ObbyPage />} />
         <Route path="/games/city-run/:id" element={<CityRunPage />} />
         <Route path="/games/treasure-rush/:id" element={<TreasureRushPage />} />
         <Route path="/games/tower-escape/:id" element={<TowerEscapePage />} />
-        <Route path="/games/survival-island/:id" element={<SurvivalIslandPage />} />
+        <Route path="/games/survival-island/:id" element={<Navigate to="/games" replace />} />
         <Route path="/games/neighborhood/:id" element={<NeighborhoodPage />} />
 
         <Route path="/deals" element={<DealsHomePage />} />
