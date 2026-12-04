@@ -282,11 +282,11 @@ const RadioPage = () => {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {genreCards.map(genre => {
               const art = GENRE_ART[genre] || { ...GENRE_ART.All, subtitle: "Explore this genre" };
-              return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="group relative isolate flex min-h-[124px] flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-3.5 text-left shadow-sm transition hover:shadow-md active:scale-[0.98] sm:min-h-[150px]">
+              return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="group relative isolate flex min-h-[124px] flex-col overflow-hidden rounded-2xl border border-border bg-card p-3.5 text-left shadow-sm transition hover:shadow-md active:scale-[0.98] sm:min-h-[150px]">
                 <span className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: art.color }} aria-hidden="true"/>
                 <span className="pointer-events-none absolute -bottom-5 -right-4 h-[112px] w-[112px] opacity-[0.65] sm:h-[135px] sm:w-[135px]" style={{ color: art.color }}><GenreIllustration kind={art.kind} /></span>
                 <span className="relative z-10 pr-1 text-[16px] font-bold leading-tight tracking-tight text-foreground sm:text-lg">{genre === "All" ? "All Music" : genre}</span>
-                <span className="relative z-10 mt-4 flex items-end justify-between gap-1"><span className="max-w-[75%] text-[11px] leading-tight text-muted-foreground">{art.subtitle}</span><span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground"><svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round"/></svg></span></span>
+                
               </button>;
             })}
           </div>
