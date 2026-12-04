@@ -104,9 +104,9 @@ export function useLiveStageDoor({ sessionId, enabled, isHost, userId, displayNa
       if (isHost) {
         if (data.type === "request") {
           setPending((prev) => {
-            if (prev.some((x) => x.reqId === data.reqId || x.userId === data.userId)) return prev;
+            if (prev.some((x) => x.reqId === data.reqId)) return prev;
             return [
-              ...prev,
+              ...prev.filter(x => x.userId !== String(data.userId || "")),
               {
                 reqId: String(data.reqId),
                 userId: String(data.userId || ""),
@@ -215,6 +215,7 @@ export function useLiveStageDoor({ sessionId, enabled, isHost, userId, displayNa
 
   const resetToIdle = useCallback(() => {
     if (isHost) return;
+    reqIdRef.current = crypto.randomUUID();
     setStatus("idle");
     setDeclineReason(null);
   }, [isHost]);
