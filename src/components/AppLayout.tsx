@@ -21,6 +21,7 @@ function isDesktopShellPath(pathname: string) {
     pathname === "/" ||
     pathname === "/feed" ||
     pathname === "/explore" ||
+    pathname === "/search" ||
     pathname === "/books" ||
     pathname.startsWith("/books/") ||
     pathname === "/meet" ||
