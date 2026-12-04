@@ -274,32 +274,40 @@ export type PublicLiveWithHost = CircleLiveSession & {
 /** Everyone currently live on the feed (circle_id null) — powers the Home "Live Now"
  *  row. Two-step fetch (session rows, then a batch profile lookup) rather than a
  *  relational select — host_user_id isn't declared as an FK to profiles. */
-export async function listActivePublicLiveSessions(limit = 20): Promise<PublicLiveWithHost[]> {
+export async function listActivePublicLiveSessions(limit = 20, viewerId?: string): Promise<PublicLiveWithHost[]> {
+  const allowed = new Set<string>();
+  if (viewerId) {
+    const [members, owned] = await Promise.all([
+      sb.from("circle_members").select("circle_id").eq("user_id", viewerId).eq("status", "approved"),
+      sb.from("circles").select("id").eq("owner_id", viewerId),
+    ]);
+    for (const row of members.data || []) allowed.add(row.circle_id);
+    for (const row of owned.data || []) allowed.add(row.id);
+  }
   const { data: sessions, error } = await sb
     .from("circle_live_sessions")
     .select("*")
-    .is("circle_id", null)
     .eq("status", "live")
     .order("started_at", { ascending: false })
     .limit(Math.max(limit * 3, 20));
   if (error) throw error;
-  const rows = ((sessions as CircleLiveSession[]) || []).filter((r) => !sessionLooksExclusive(r));
+  const rows = ((sessions as CircleLiveSession[]) || []).filter((r) => !sessionLooksExclusive(r) && (!r.circle_id || allowed.has(r.circle_id)));
   if (!rows.length) return [];
 
   // One card / pitch bubble per host — heal older duplicate "still live" ghosts.
   const seen = new Set<string>();
   const unique: CircleLiveSession[] = [];
-  const duplicateIds: string[] = [];
+
   for (const row of rows) {
     if (seen.has(row.host_user_id)) {
-      duplicateIds.push(row.id);
+
       continue;
     }
     seen.add(row.host_user_id);
     if (unique.length < limit) unique.push(row);
     // Else: another host past the display limit — leave them live, just don't show.
   }
-  if (duplicateIds.length) void endCircleLivesByIds(duplicateIds);
+  // Discovery is read-only; only a host may end their broadcast.
 
   const ids = Array.from(new Set(unique.map((r) => r.host_user_id)));
   const { data: profiles } = await sb.from("profiles").select("user_id, display_name, avatar_url").in("user_id", ids);
@@ -311,6 +319,10 @@ export async function listActivePublicLiveSessions(limit = 20): Promise<PublicLi
     host_display_name: byId.get(r.host_user_id)?.display_name ?? null,
     host_avatar_url: byId.get(r.host_user_id)?.avatar_url ?? null,
   }));
+}
+
+export function liveSessionRoute(session: CircleLiveSession): string {
+  return session.circle_id ? `/circle/c/${session.circle_id}/live` : `/live/${session.id}`;
 }
 
 export type GiftType = "like" | "heart" | "rose" | "star" | "fire" | "party" | "money" | "rocket" | "diamond" | "unicorn" | "crown";
