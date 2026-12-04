@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { timeAgo } from "@/lib/jobs";
-import { formatGigBudget, gigHelperId, gigStatusLabel } from "@/lib/gigs";
+import { formatGigBudget, gigHelperId, gigStatusLabel, withdrawOpenGig } from "@/lib/gigs";
 import PostGigSheet from "@/components/jobs/PostGigSheet";
 import { toast } from "sonner";
 
@@ -47,11 +47,25 @@ export default function MyGigsPage() {
   const [postOpen, setPostOpen] = useState(false);
   const [dismissed, setDismissed] = useState<string[]>(() => readDismissed());
 
+  const removeOpenGig = async (g: GigRow) => {
+    if (!user || g.poster_id !== user.id || g.status !== "open") return;
+    if (!window.confirm(`Delete "${g.title}" from the Gig Board? This will stop new applications. Existing messages are kept.`)) return;
+    try {
+      await withdrawOpenGig(g.id, user.id);
+      setPosted((rows) => rows.filter((x) => x.id !== g.id));
+      toast.success("Gig removed from the board");
+    } catch (e: any) {
+      toast.error(e?.message || "Could not remove this gig");
+      void load();
+    }
+  };
+
   /** Trash a finished gig — posters delete it for good, helpers hide it from their dashboard. */
   const removeCompleted = async (g: GigRow) => {
     if (!user) return;
     if (g.poster_id === user.id) {
-      const { error } = await (supabase as any).from("gig_listings").delete().eq("id", g.id);
+      if (!window.confirm(`Permanently delete completed gig "${g.title}"? This cannot be undone and may remove associated records.`)) return;
+      const { error } = await (supabase as any).from("gig_listings").delete().eq("id", g.id).eq("poster_id", user.id).eq("status", "completed");
       if (error) {
         toast.error(error.message);
         return;
@@ -194,13 +208,14 @@ export default function MyGigsPage() {
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold">
                   {gigStatusLabel(g.status)}
                 </span>
-                {g.status === "completed" && (
+                {(g.status === "completed" || (tab === "posted" && g.status === "open" && g.poster_id === user?.id)) && (
                   <button
                     type="button"
-                    aria-label="Delete gig"
+                    aria-label={g.status === "open" ? "Delete open gig" : "Delete completed gig"}
+                    title={g.status === "open" ? "Remove gig from board" : "Delete completed gig"}
                     onClick={(e) => {
                       e.stopPropagation();
-                      void removeCompleted(g);
+                      void (g.status === "open" ? removeOpenGig(g) : removeCompleted(g));
                     }}
                     className="flex h-7 w-7 items-center justify-center rounded-full bg-destructive/10 text-destructive"
                   >
