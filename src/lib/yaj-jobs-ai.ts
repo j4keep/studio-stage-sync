@@ -6,6 +6,7 @@ export type GigAiResult = {
   category: string;
   market_estimate?: { min: number; max: number; label: string; source_url: string; source_title: string; source_excerpt: string; researched_at: string; scope_warning: string; status: "source_matched" } | null;
   market_research_status?: "ready" | "not_configured" | "no_results" | "error";
+  planning_estimate?: { min: number; max: number; unit: string; labor_min: number | null; labor_max: number | null; materials_min: number | null; materials_max: number | null; basis: string; assumptions: string[] } | null;
   tools: string[];
   estimated_hours: number | null;
   budget_min: number | null;
