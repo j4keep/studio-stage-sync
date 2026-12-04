@@ -8,9 +8,7 @@ import {
   Drill,
   Hammer,
   Headphones,
-  House,
   Leaf,
-  Lightbulb,
   Paintbrush,
   PlugZap,
   ShowerHead,
@@ -81,8 +79,6 @@ export function LocalHelpCategoryVisual({
           </div>
         )}
       </div>
-      <House className="absolute right-5 bottom-4 h-7 w-7 text-white/12" />
-      <Lightbulb className="absolute right-12 top-5 h-5 w-5 text-white/10" />
     </div>
   );
 }
