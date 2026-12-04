@@ -135,8 +135,8 @@ serve(async (req) => {
       const plan = parsed.planning_estimate;
       const validAmount = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1_000_000_000_000;
       const jobText = [gigNotes, parsed.title, parsed.description].filter(Boolean).join(" ").toLowerCase();
-      const complexConstruction = /\\b(?:high[- ]?rise|skyscraper|tower construction|build(?:ing)? an? apartment building|construct(?:ion)? of (?:a )?hotel)\\b/i.test(jobText);
-      const hasDefinedScale = /\\b\\d[\\d,.]*\\s*(?:sq\\.?\\s*ft|square feet|square foot|sqft|m2|square meters|stories|storeys|floors)\\b/i.test(gigNotes);
+      const complexConstruction = /\b(?:high[- ]?rise|skyscraper|tower construction|build(?:ing)? an? apartment building|construct(?:ion)? of (?:a )?hotel)\b/i.test(jobText);
+      const hasDefinedScale = /\b\d[\d,.]*\s*(?:sq\.?\s*ft|square feet|square foot|sqft|m2|square meters|stories|storeys|floors)\b/i.test(gigNotes);
       if (!plan || !validAmount(plan.min) || !validAmount(plan.max) ||
           plan.min <= 0 || plan.max < plan.min ||
           !Array.isArray(plan.assumptions) ||
