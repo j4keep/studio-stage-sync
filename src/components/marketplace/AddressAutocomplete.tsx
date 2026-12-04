@@ -16,10 +16,13 @@ export default function AddressAutocomplete({ value, onChange, onPick, placehold
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const skip = useRef(false);
+  const [typed, setTyped] = useState(false);
 
   useEffect(() => {
-    if (skip.current) {
-      skip.current = false;
+    if (!typed || skip.current) {
+      setOpen(false);
+      setItems([]);
+      if (skip.current) skip.current = false;
       return;
     }
     const q = value.trim();
@@ -42,13 +45,16 @@ export default function AddressAutocomplete({ value, onChange, onPick, placehold
       clearTimeout(t);
       setLoading(false);
     };
-  }, [value]);
+  }, [value, typed]);
 
   return (
     <div className="relative min-w-0 flex-1">
       <input
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          setTyped(true);
+          onChange(e.target.value);
+        }}
         placeholder={placeholder}
         autoComplete="off"
         className={className || "h-11 w-full min-w-0 rounded-xl border border-border bg-muted px-3 text-sm"}
@@ -64,6 +70,7 @@ export default function AddressAutocomplete({ value, onChange, onPick, placehold
                 type="button"
                 onClick={() => {
                   skip.current = true;
+                  setTyped(false);
                   onChange(s.label);
                   setOpen(false);
                   setItems([]);
