@@ -17,6 +17,7 @@ import { RadioProvider } from "@/contexts/RadioContext";
 import { PlaylistProvider } from "@/contexts/PlaylistContext";
 import AppLayout from "./components/AppLayout";
 import HomePage from "./pages/HomePage";
+import HomeSearchPage from "./pages/HomeSearchPage";
 import FeedPage from "./pages/FeedPage";
 import ExplorePage from "./pages/ExplorePage";
 import BooksIntroPage from "./pages/books/BooksIntroPage";
@@ -364,6 +365,7 @@ const ProtectedRoutes = () => {
       <Routes>
 
         <Route path="/" element={<HomePage />} />
+        <Route path="/search" element={<HomeSearchPage />} />
         <Route path="/safety" element={<SafetyCenterPage />} />
         <Route path="/safety/balance" element={<DigitalBalancePage />} />
         <Route path="/safety/parent" element={<ParentDashboardPage />} />
