@@ -178,7 +178,7 @@ const queryClient = new QueryClient();
 
 
 const ProtectedRoutes = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const location = useLocation();
   const publicYajAi = location.pathname === "/ask-yaj" || location.pathname.startsWith("/ask-yaj/");
   const { themeSetupDone } = useTheme();
@@ -215,41 +215,38 @@ const ProtectedRoutes = () => {
     }
 
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
     setTermsLoading(true);
     setTermsCheckError(false);
     setTermsAccepted(null);
-
     const check = async () => {
-      try {
-        const result = await Promise.race([
-          supabase
-            .from("profiles")
-            .select("terms_accepted_at")
-            .eq("user_id", user.id)
-            .maybeSingle(),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error("Terms lookup timed out")), 10000);
-          }),
-        ]);
-        if (!active) return;
-        if (result.error) throw result.error;
-        // Only a successful DB response can establish a missing acceptance.
-        setTermsAccepted(Boolean(result.data?.terms_accepted_at));
-      } catch (error) {
-        if (!active) return;
-        console.error("[terms] Could not load acceptance status", error);
-        setTermsCheckError(true);
-      } finally {
-        if (timer !== undefined) clearTimeout(timer);
-        if (active) setTermsLoading(false);
+      for (let attempt = 0; attempt < 3 && active; attempt++) {
+        const request = new AbortController();
+        const abort = () => request.abort();
+        controller.signal.addEventListener("abort", abort, { once: true });
+        const timer = setTimeout(abort, 15000);
+        try {
+          const result = await supabase.from("profiles").select("terms_accepted_at")
+            .eq("user_id", user.id).abortSignal(request.signal).maybeSingle();
+          if (!active) return;
+          if (result.error) throw result.error;
+          if (!result.data) throw new Error("Profile unavailable");
+          setTermsAccepted(Boolean(result.data.terms_accepted_at));
+          setTermsLoading(false);
+          return;
+        } catch (error) {
+          if (!active) return;
+          console.error("[terms] Account verification attempt failed", error);
+        } finally {
+          clearTimeout(timer);
+          controller.signal.removeEventListener("abort", abort);
+        }
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
       }
+      if (active) { setTermsCheckError(true); setTermsLoading(false); }
     };
     void check();
-    return () => {
-      active = false;
-      if (timer !== undefined) clearTimeout(timer);
-    };
+    return () => { active = false; controller.abort(); };
   }, [user?.id, termsCheckAttempt]);
 
   // Show theme picker after terms accepted if not set up
@@ -313,6 +310,7 @@ const ProtectedRoutes = () => {
           className="rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground">
           Retry
         </button>
+        <button type="button" onClick={() => void signOut()} className="rounded-xl border border-border px-5 py-3 text-sm font-semibold">Sign out and sign in again</button>
       </div>
     );
   }
