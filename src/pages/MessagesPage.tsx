@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, Send, Paperclip, Image, X, Plus, MessageCircle, MoreHorizontal, Video, Phone } from "lucide-react";
@@ -574,8 +575,8 @@ const MessagesPage = () => {
       ? activeConversation.marketplacePeerRole || marketplacePeerRole || "seller"
       : "user";
 
-    return (
-      <div className="fixed inset-x-0 bottom-0 top-0 z-[80] mx-auto flex h-[100dvh] w-full max-w-lg flex-col bg-background lg:static lg:z-auto lg:mx-0 lg:h-[calc(100dvh-3.5rem)] lg:max-w-none">
+    return createPortal(
+      <div className="fixed inset-0 z-[100] mx-auto flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-background lg:inset-auto lg:fixed lg:left-1/2 lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:max-w-3xl lg:-translate-x-1/2">
         <div className="sticky top-0 z-[82] flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 py-2.5 pt-[max(0.5rem,env(safe-area-inset-top))]">
 
           <button
@@ -834,7 +835,8 @@ const MessagesPage = () => {
             })();
           }}
         />
-      </div>
+      </div>,
+      document.body,
     );
   }
 
