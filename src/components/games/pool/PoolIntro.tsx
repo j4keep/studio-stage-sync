@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Play, Volume2, VolumeX, X, MonitorPlay, Zap, Trophy } from "lucide-react";
+import { ArrowLeft, Volume2, VolumeX, X, Bot, Users, Globe, Trophy, ChevronRight } from "lucide-react";
 import art from "@/assets/games/yaj-billiards-intro.png.asset.json";
 
 export type PoolMatchup = {
@@ -28,6 +28,9 @@ type Props = {
   matchups?: PoolMatchup[];
   onPlaySolo?: () => void;
   onQuickMatch?: () => void;
+  onOnlineMatch?: () => void;
+  onDifficulty?: (difficulty: "easy" | "medium" | "hard") => void;
+  resumeMatch?: boolean;
 };
 
 /** Pre-game splash for 8-ball pool — YAJ Billiards key art with functional quick-action row. */
@@ -42,121 +45,42 @@ export default function PoolIntro({
   matchups = [],
   onPlaySolo,
   onQuickMatch,
+  onOnlineMatch,
+  onDifficulty,
+  resumeMatch = false,
 }: Props) {
   const [sheet, setSheet] = useState(false);
+  const [chooseLevel, setChooseLevel] = useState(false);
   if (!open) return null;
 
   const accent = "hsl(196 92% 62%)";
 
   return (
     <div className="absolute inset-0 z-50 overflow-hidden animate-fade-in bg-[#07070c]">
-      <img
-        src={art.url}
-        alt="YAJ Billiards 8-Ball Pool table"
-        className="absolute inset-0 h-full w-full object-cover"
-      />
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(90% 70% at 50% 30%, transparent 0%, rgba(7,4,16,0.35) 65%, rgba(5,3,10,0.85) 100%)",
-        }}
-      />
-
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label="Leave table"
-        className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-black text-white active:scale-95"
-        style={{ borderColor: accent, background: "rgba(8,12,18,0.82)", boxShadow: `0 0 14px ${accent}55` }}
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> Exit
-      </button>
-
-      <div className="absolute right-3 top-3 flex items-center gap-2">
-        <div
-          className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-white"
-          style={{ borderColor: accent, background: "rgba(10,6,20,0.7)", boxShadow: `0 0 14px ${accent}55` }}
-        >
-          <Trophy className="h-3.5 w-3.5" style={{ color: accent }} />
-          <span className="text-[9px] font-black leading-tight">
-            High Score
-            <br />
-            <span className="text-[11px]">{stats?.highScore ?? 0}</span>
-          </span>
+      <img src={art.url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />
+      <div className="absolute inset-0 bg-gradient-to-br from-[#101923]/95 via-[#101923]/85 to-[#071018]/90" />
+      <div className="relative flex h-full flex-col overflow-y-auto px-4 py-3 text-white" style={{paddingLeft:"max(1rem,env(safe-area-inset-left))",paddingRight:"max(1rem,env(safe-area-inset-right))",paddingTop:"max(.75rem,env(safe-area-inset-top))",paddingBottom:"max(.75rem,env(safe-area-inset-bottom))"}}>
+        <div className="flex shrink-0 items-center justify-between">
+          <button type="button" onClick={onBack} className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs font-bold"><ArrowLeft className="h-4 w-4"/> Exit</button>
+          <button type="button" onClick={onToggleMute} aria-label={muted?"Unmute":"Mute"} className="rounded-full bg-white/10 p-2">{muted?<VolumeX className="h-4 w-4"/>:<Volume2 className="h-4 w-4"/>}</button>
         </div>
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
-          className="rounded-full bg-black/60 p-2 text-white active:scale-95"
-        >
-          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-        </button>
-      </div>
-
-      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-4 pb-4">
-        <p className="text-center text-xs font-bold italic text-white/85 drop-shadow">{subtitle}</p>
-        <button
-          type="button"
-          onClick={onStart}
-          className="flex w-full max-w-sm items-center justify-center gap-3 rounded-full px-7 py-3.5 text-white active:scale-95"
-          style={{
-            background: "linear-gradient(135deg, hsl(200 88% 52%), hsl(218 82% 54%))",
-            border: `2px solid ${accent}`,
-            boxShadow: `0 0 30px ${accent}99, 0 6px 14px rgba(0,0,0,0.55)`,
-          }}
-        >
-          <Play className="h-5 w-5" fill="currentColor" />
-          <span className="text-left leading-tight">
-            <span className="block text-lg font-black">Start Game</span>
-            <span className="block text-[11px] font-semibold opacity-90">Break and begin</span>
-          </span>
-        </button>
-
-        <div
-          className="grid w-full max-w-sm grid-cols-3 divide-x rounded-2xl border"
-          style={{ borderColor: `${accent}88`, background: "rgba(8,12,18,0.88)", borderRightColor: `${accent}88` }}
-        >
-          <button
-            type="button"
-            onClick={() => onPlaySolo?.()}
-            className="flex items-center justify-center gap-1.5 px-2 py-3 text-left text-white active:scale-95"
-            style={{ borderColor: `${accent}44` }}
-          >
-            <MonitorPlay className="h-4 w-4 shrink-0" style={{ color: accent }} />
-            <span className="text-[10px] font-black leading-tight">
-              Play Solo
-              <br />
-              vs Computer
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onQuickMatch?.()}
-            className="flex items-center justify-center gap-1.5 px-2 py-3 text-left text-white active:scale-95"
-            style={{ borderColor: `${accent}44` }}
-          >
-            <Zap className="h-4 w-4 shrink-0" style={{ color: accent }} />
-            <span className="text-[10px] font-black leading-tight">
-              Quick
-              <br />
-              Match
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSheet(true)}
-            className="flex items-center justify-center gap-1.5 px-2 py-3 text-left text-white active:scale-95"
-            style={{ borderColor: `${accent}44` }}
-          >
-            <Trophy className="h-4 w-4 shrink-0" style={{ color: accent }} />
-            <span className="text-[10px] font-black leading-tight">
-              Track Your
-              <br />
-              Best Break
-            </span>
-          </button>
+        <div className="mx-auto my-auto grid w-full max-w-3xl items-center gap-4 py-3 landscape:grid-cols-[0.85fr_1.15fr]">
+          <div className="text-center">
+            <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-[#484e58] via-[#121417] to-black shadow-xl landscape:h-14 landscape:w-14"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-xl font-black text-black">8</span></div>
+            <h1 className="text-2xl font-black tracking-tight">YAJ 8-BALL POOL</h1>
+            <p className="mt-1 text-xs text-slate-300">Your table. Your challenge.</p>
+            <p className="mt-2 text-[11px] text-slate-400">{subtitle}</p>
+          </div>
+          <div className="space-y-2">
+            {resumeMatch ? <button type="button" onClick={onStart} className="w-full rounded-xl bg-sky-600 p-3 text-sm font-bold">Continue current match</button> : null}
+            {[
+              {icon:Bot,title:"Play Solo",desc:"Choose your computer difficulty",action:()=>setChooseLevel(v=>!v)},
+              {icon:Users,title:"Challenge a Friend",desc:"Play against another YAJ member",action:()=>onQuickMatch?.()},
+              {icon:Globe,title:"Online Match",desc:"Find an opponent online",action:()=>onOnlineMatch?.()},
+              {icon:Trophy,title:"My Record",desc:"Wins, losses and recent matches",action:()=>setSheet(true)},
+            ].map(({icon:Icon,title,desc,action})=><button key={title} type="button" onClick={action} className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-[#1b2b3b] px-3 py-2.5 text-left transition active:scale-[.98]"><Icon className="h-5 w-5 shrink-0 text-sky-400"/><span className="min-w-0 flex-1"><span className="block text-sm font-bold">{title}</span><span className="block text-[11px] text-slate-300">{desc}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-slate-400"/></button>)}
+            {chooseLevel && <div className="grid grid-cols-3 gap-2">{(["easy","medium","hard"] as const).map(level=><button key={level} type="button" onClick={()=>{setChooseLevel(false);onDifficulty?.(level);onPlaySolo?.();}} className="rounded-lg border border-sky-400/40 bg-sky-500/15 p-2 text-xs font-bold capitalize">{level}</button>)}</div>}
+          </div>
         </div>
       </div>
 
