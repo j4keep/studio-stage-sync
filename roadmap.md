@@ -2,4 +2,4 @@
 - [ ] Fix publishing failure (security findings / build gate)
 - [x] Clear preexisting typecheck errors (safety context, meet.ts, MessagesPage, SettingsPage)
 - [x] SEO: public-page sitemap and absolute sharing-image URLs added and verified.
-- [ ] Birthday correction: support eligible legacy accounts with a missing safety record; match birthday and country field sizing.
+- [x] Birthday correction: verified end-to-end for a legacy account with no safety record; underage and repeat corrections remain blocked; fields match at 308×44 px on mobile.

@@ -54,9 +54,7 @@ const SafetyRouteShell = ({ children, showThemePicker, onThemeComplete }: Props)
   if (policy?.age_band === "under_13") {
     // Only pre-rollout email-verified accounts can request one self-service correction.
     // The database independently checks creation date, verification and one-time use.
-    const isLegacy = Boolean(user?.created_at &&
-      new Date(user.created_at).getTime() < Date.parse("2026-10-22T00:00:00Z") &&
-      (user.email_confirmed_at || user.confirmed_at));
+    const isLegacy = isVerifiedLegacyAgeCorrectionAccount(user);
     if (isLegacy) {
       return <LegacyAgeCorrectionGate
         existingCountry={typeof user?.user_metadata?.country_code === "string" ? user.user_metadata.country_code : null}
