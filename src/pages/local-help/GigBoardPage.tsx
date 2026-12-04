@@ -171,7 +171,7 @@ export default function GigBoardPage() {
           </button>
           <button
             type="button"
-            onClick={() => nav("/local-help")}
+            onClick={() => nav("/local-help/services")}
             className="rounded-2xl border border-border bg-card p-3 text-left shadow-sm"
           >
             <p className="text-[13px] font-black">Find Local Help</p>
