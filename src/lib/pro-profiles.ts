@@ -102,7 +102,8 @@ export async function listLocalHelpPros(categoryId?: string, search?: string): P
     fetchRatingsByUserIds(ids),
   ]);
   const map = new Map((profiles || []).map((p: any) => [p.user_id, p]));
-  return rows.map((r: any) => mapRow(r, map.get(r.user_id), ratings[r.user_id]));
+  // Orphaned service listings have no active public profile and must never be shown.
+  return rows.filter((r: any) => map.has(r.user_id)).map((r: any) => mapRow(r, map.get(r.user_id), ratings[r.user_id]));
 }
 
 export async function getLocalHelpPro(userId: string): Promise<LocalHelpPro | null> {
@@ -113,6 +114,8 @@ export async function getLocalHelpPro(userId: string): Promise<LocalHelpPro | nu
     supabase.from("profiles").select("user_id, display_name, avatar_url, gig_experience_bio").eq("user_id", userId).maybeSingle(),
     fetchRatingsByUserIds([userId]),
   ]);
+  // Deleted-account service records may survive old backend versions.
+  if (!profile) return null;
   return mapRow(data, profile, ratings[userId]);
 }
 
