@@ -68,13 +68,13 @@ export async function listGigInterests(gigId: string): Promise<GigInterest[]> {
   });
 }
 
-/** Host approves a helper — removes gig from Opportunities (status → assigned). */
+/** Poster accepts one helper — gig stays visible but locked on the board (status → assigned). */
 export async function approveGigHelper(opts: {
   gigId: string;
   posterId: string;
   helperId: string;
 }) {
-  const { error } = await (supabase as any)
+  const { data: accepted, error } = await (supabase as any)
     .from("gig_listings")
     .update({
       assigned_to: opts.helperId,
@@ -82,8 +82,12 @@ export async function approveGigHelper(opts: {
     })
     .eq("id", opts.gigId)
     .eq("poster_id", opts.posterId)
-    .eq("status", "open");
+    .eq("status", "open")
+    .is("assigned_to", null)
+    .select("id")
+    .maybeSingle();
   if (error) throw error;
+  if (!accepted) throw new Error("This gig has already been accepted or is no longer open.");
 
   await (supabase as any)
     .from("gig_interests")
