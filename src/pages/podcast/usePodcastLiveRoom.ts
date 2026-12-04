@@ -21,6 +21,7 @@ import {
   ConnectionState,
 } from "livekit-client";
 import { supabase } from "@/integrations/supabase/client";
+import { setIosAudioSessionForRecording } from "@/lib/feed-video-playback";
 
 export type RoomParticipant = {
   id: string; // LiveKit identity
@@ -210,6 +211,7 @@ export function usePodcastLiveRoom(opts: {
 
         await room.connect(data.url, data.token);
         if (publish) {
+          setIosAudioSessionForRecording();
           if (audioOnly) {
             await room.localParticipant.setCameraEnabled(false);
             await room.localParticipant.setMicrophoneEnabled(true);
@@ -258,6 +260,7 @@ export function usePodcastLiveRoom(opts: {
 
   const setMic = useCallback(
     async (on: boolean) => {
+      if (on) setIosAudioSessionForRecording();
       await roomRef.current?.localParticipant.setMicrophoneEnabled(on);
       refresh();
     },
@@ -304,6 +307,7 @@ export function usePodcastLiveRoom(opts: {
       throw new Error("Camera and microphone are not available in this browser.");
     }
 
+    setIosAudioSessionForRecording();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: true,
       video: { facingMode: "user" },
@@ -346,6 +350,7 @@ export function usePodcastLiveRoom(opts: {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("Microphone is not available in this browser.");
     }
+    setIosAudioSessionForRecording();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     const audio = stream.getAudioTracks()[0];
     if (!audio) {
@@ -357,6 +362,7 @@ export function usePodcastLiveRoom(opts: {
 
   /** Radio call screening: publish microphone only while staying off-stage. */
   const startAudioOnlyPublishing = useCallback(async () => {
+    setIosAudioSessionForRecording();
     const lp = roomRef.current?.localParticipant;
     if (!lp) throw new Error("Not connected to the live room yet");
 
@@ -373,6 +379,7 @@ export function usePodcastLiveRoom(opts: {
       return;
     }
 
+    setIosAudioSessionForRecording();
     await lp.setCameraEnabled(false);
     await lp.setMicrophoneEnabled(true);
     refresh();
@@ -389,6 +396,7 @@ export function usePodcastLiveRoom(opts: {
 
   /** Guest joins the motor stage after host acceptance. */
   const startPublishing = useCallback(async () => {
+    setIosAudioSessionForRecording();
     const lp = roomRef.current?.localParticipant;
     if (!lp) throw new Error("Not connected to the live room yet");
 
@@ -422,6 +430,7 @@ export function usePodcastLiveRoom(opts: {
     }
 
     // Fallback for desktop/browsers where permission is already granted.
+    setIosAudioSessionForRecording();
     await lp.enableCameraAndMicrophone();
     await Promise.all([lp.setMicrophoneEnabled(true), lp.setCameraEnabled(true)]);
     refresh();
