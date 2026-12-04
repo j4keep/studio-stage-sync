@@ -28,6 +28,8 @@ import RateGigSheet from "@/components/jobs/RateGigSheet";
 import ReportGigSheet from "@/components/jobs/ReportGigSheet";
 import BlockConfirmDialog from "@/components/BlockConfirmDialog";
 import UserRatingStars from "@/components/UserRatingStars";
+import { useMyMarketplaceLocation } from "@/hooks/use-marketplace-location";
+import GigDistance from "@/components/jobs/GigDistance";
 
 type Gig = {
   id: string;
@@ -55,6 +57,7 @@ export default function GigDetailPage() {
   const { id } = useParams();
   const nav = useNavigate();
   const { user } = useAuth();
+  const { location: localArea } = useMyMarketplaceLocation(user?.id);
   const [gig, setGig] = useState<Gig | null>(null);
   const [poster, setPoster] = useState<GigProfileInfo | null>(null);
   const [worker, setWorker] = useState<GigProfileInfo | null>(null);
@@ -384,6 +387,7 @@ export default function GigDetailPage() {
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3 w-3" /> {timeAgo(gig.created_at)}
           </span>
+          <GigDistance gigLocation={gig.location} viewer={localArea} />
         </div>
         <div className="flex flex-wrap gap-2 text-[11px]">
           <span className="rounded-full bg-primary/10 px-2 py-1 font-semibold text-primary">{budget}</span>
