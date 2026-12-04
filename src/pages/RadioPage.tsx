@@ -36,22 +36,22 @@ import BoostAdOverlay from "@/components/BoostAdOverlay";
 import RadioWelcomeSheet from "@/components/radio/RadioWelcomeSheet";
 
 const RADIO_GENRE_FILTERS = ["All", ...GENRES.filter((g) => g !== "Beats")];
-// A restrained editorial palette with original instrument silhouettes.
+// YAJ logo-inspired accents with original instrument silhouettes.
 const GENRE_ART: Record<string, { color: string; kind: string; subtitle: string }> = {
-  All: { color: "#397E79", kind: "record", subtitle: "Explore the catalog" },
-  Country: { color: "#9D7953", kind: "guitar", subtitle: "Country sounds" },
-  "R&B & Soul": { color: "#79596C", kind: "mic", subtitle: "Rhythm and soul" },
-  Gospel: { color: "#A38A56", kind: "mic", subtitle: "Faith and inspiration" },
-  "Future Pop": { color: "#A16C83", kind: "record", subtitle: "Modern melodies" },
-  "Hip Hop/Rap": { color: "#57647B", kind: "headphones", subtitle: "Beats and bars" },
-  Rock: { color: "#985B50", kind: "guitar", subtitle: "Guitars and energy" },
-  Jazz: { color: "#537C96", kind: "sax", subtitle: "Improvisation and groove" },
-  Electronic: { color: "#567F86", kind: "synth", subtitle: "Electronic sounds" },
-  Classical: { color: "#8C8172", kind: "piano", subtitle: "Timeless compositions" },
-  Haitian: { color: "#526C91", kind: "drum", subtitle: "Sounds of Haiti" },
-  Afrobeat: { color: "#9A7047", kind: "drum", subtitle: "Rhythm and movement" },
-  "Latin Music": { color: "#A56850", kind: "guitar", subtitle: "Latin rhythms" },
-  Reggae: { color: "#748259", kind: "record", subtitle: "Island rhythms" },
+  All: { color: "#14B8A6", kind: "record", subtitle: "Explore the catalog" },
+  Country: { color: "#EAB308", kind: "guitar", subtitle: "Country sounds" },
+  "R&B & Soul": { color: "#9333EA", kind: "mic", subtitle: "Rhythm and soul" },
+  Gospel: { color: "#F59E0B", kind: "mic", subtitle: "Faith and inspiration" },
+  "Future Pop": { color: "#EC4899", kind: "record", subtitle: "Modern melodies" },
+  "Hip Hop/Rap": { color: "#7C3AED", kind: "headphones", subtitle: "Beats and bars" },
+  Rock: { color: "#F43F5E", kind: "guitar", subtitle: "Guitars and energy" },
+  Jazz: { color: "#0EA5E9", kind: "sax", subtitle: "Improvisation and groove" },
+  Electronic: { color: "#06B6D4", kind: "synth", subtitle: "Electronic sounds" },
+  Classical: { color: "#A855F7", kind: "piano", subtitle: "Timeless compositions" },
+  Haitian: { color: "#2563EB", kind: "drum", subtitle: "Sounds of Haiti" },
+  Afrobeat: { color: "#F59E0B", kind: "drum", subtitle: "Rhythm and movement" },
+  "Latin Music": { color: "#EC4899", kind: "guitar", subtitle: "Latin rhythms" },
+  Reggae: { color: "#14B8A6", kind: "record", subtitle: "Island rhythms" },
 };
 function GenreIllustration({ kind }: { kind: string }) {
   return (
@@ -284,7 +284,7 @@ const RadioPage = () => {
               const art = GENRE_ART[genre] || { ...GENRE_ART.All, subtitle: "Explore this genre" };
               return <button key={genre} type="button" onClick={() => { setBrowseGenre(genre); remember(genre, "", 1); }} className="group relative isolate flex min-h-[124px] flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-3.5 text-left shadow-sm transition hover:shadow-md active:scale-[0.98] sm:min-h-[150px]">
                 <span className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: art.color }} aria-hidden="true"/>
-                <span className="pointer-events-none absolute -bottom-5 -right-4 h-[112px] w-[112px] opacity-[0.18] sm:h-[135px] sm:w-[135px]" style={{ color: art.color }}><GenreIllustration kind={art.kind} /></span>
+                <span className="pointer-events-none absolute -bottom-5 -right-4 h-[112px] w-[112px] opacity-[0.65] sm:h-[135px] sm:w-[135px]" style={{ color: art.color }}><GenreIllustration kind={art.kind} /></span>
                 <span className="relative z-10 pr-1 text-[16px] font-bold leading-tight tracking-tight text-foreground sm:text-lg">{genre === "All" ? "All Music" : genre}</span>
                 <span className="relative z-10 mt-4 flex items-end justify-between gap-1"><span className="max-w-[75%] text-[11px] leading-tight text-muted-foreground">{art.subtitle}</span><span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground"><svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round"/></svg></span></span>
               </button>;
