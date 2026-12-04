@@ -60,7 +60,7 @@ function pickTracks(p: Participant) {
   let audio: MediaStreamTrack | undefined;
   p.trackPublications.forEach((pub) => {
     const t = pub.track?.mediaStreamTrack;
-    if (!t) return;
+    if (!t || pub.isMuted || t.readyState === "ended") return;
     if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) video = t;
     if (pub.kind === Track.Kind.Audio && pub.source === Track.Source.Microphone) audio = t;
   });
@@ -431,9 +431,11 @@ export function usePodcastLiveRoom(opts: {
   const stopPublishing = useCallback(async () => {
     const lp = roomRef.current?.localParticipant;
     if (!lp) return;
-    await Promise.all([lp.setMicrophoneEnabled(false), lp.setCameraEnabled(false)]);
+    cancelPreparedPublishing();
+    const tracks = Array.from(lp.trackPublications.values()).filter(pub => pub.source === Track.Source.Camera || pub.source === Track.Source.Microphone || pub.source === Track.Source.ScreenShare || pub.source === Track.Source.ScreenShareAudio);
+    await Promise.all(tracks.map(async pub => { if (pub.track) await lp.unpublishTrack(pub.track, true); }));
     refresh();
-  }, [refresh]);
+  }, [refresh, cancelPreparedPublishing]);
 
   /** Replace the published microphone track with a mixed program track.
    * Used by YAJ Radio music stations to combine host mic + station music. */
