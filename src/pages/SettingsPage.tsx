@@ -1,3 +1,4 @@
+import { LANGUAGES, preferredLanguage } from "@/lib/locale-preferences";
 import { useState, useEffect } from "react";
 import { ArrowLeft, Moon, Sun, Lock, Trash2, LogOut, Info, ChevronRight, ChevronDown, Palette, Crown, XCircle, Coffee, Ban, UserRound, Shield, Sparkles, HelpCircle, Headphones, Briefcase, ShoppingBag, Wrench } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -33,6 +34,18 @@ import {
 const SettingsPage = () => {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
+  const [languageSaving, setLanguageSaving] = useState(false);
+  const language = preferredLanguage(user?.user_metadata);
+  const saveLanguage = async (value: string) => {
+    if (!user || languageSaving) return;
+    setLanguageSaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ data: { preferred_language: value } });
+      if (error) throw error;
+      toast({ title: "Language preference saved" });
+    } catch { toast({ title: "Could not save language", variant: "destructive" }); }
+    finally { setLanguageSaving(false); }
+  };
   const { policy, updatePolicy } = useSafetyBalance();
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showSkinPicker, setShowSkinPicker] = useState(false);
@@ -112,6 +125,15 @@ const SettingsPage = () => {
         </button>
       )}
 
+      {user && <Section title="Language & Region">
+        <div className="rounded-xl border border-border bg-card p-3">
+          <label htmlFor="yaj-app-language" className="block text-sm font-semibold">Preferred language</label>
+          <select id="yaj-app-language" value={language} disabled={languageSaving} onChange={e => void saveLanguage(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background p-3 text-sm">
+            {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.native} ({l.label})</option>)}
+          </select>
+          <p className="mt-2 text-xs text-muted-foreground">Saved to your account. Translation availability varies by screen and language.</p>
+        </div>
+      </Section>}
       {/* Appearance */}
       <Section title="Appearance">
         <SettingRow icon={darkMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />} label="Dark Mode" description="Switch between dark and light theme">
