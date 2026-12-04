@@ -50,7 +50,7 @@ export default function LocalHelpHomePage() {
     <div className="min-h-screen bg-background pb-28 text-foreground">
       <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-4 pb-3 pt-3 backdrop-blur">
         <div className="mb-3 flex items-center gap-2">
-          <button type="button" onClick={() => nav("/explore")} className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
+          <button type="button" onClick={() => nav("/gigs")} className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div className="min-w-0 flex-1">
