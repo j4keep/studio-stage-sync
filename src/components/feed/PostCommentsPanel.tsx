@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { Send, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -268,7 +269,7 @@ export default function PostCommentsPanel({
               )}
             </div>
             <p className="mt-0.5 break-words text-[13px] font-semibold leading-[1.35] text-foreground">
-              {renderCommentBody(comment.content)}
+              {EMOJI_LABEL_MAP[comment.content] || /:[a-z0-9-]+:/.test(comment.content) ? renderCommentBody(comment.content) : <TranslatedText text={comment.content} />}
             </p>
             <div className="mt-1 flex items-center gap-3">
               <span className="text-[11px] text-muted-foreground">{formatCommentAge(comment.created_at)}</span>

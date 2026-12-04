@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import {
   Bookmark,
   ChevronLeft,
@@ -256,7 +257,7 @@ export default function DesktopPostDetail({ items, startIndex, onClose, happenin
               </div>
               <span className="text-sm font-bold text-white">{profile.display_name || "Artist"}</span>
             </button>
-            {caption && <p className="mt-2 line-clamp-3 text-sm text-white/90">{caption}</p>}
+            {caption && <p className="mt-2 line-clamp-3 text-sm text-white/90"><TranslatedText text={caption} /></p>}
             <p className="mt-1 text-[11px] text-white/65">
               {likesCount} likes
               {typeof post.comments_count === "number" ? ` · ${post.comments_count} comments` : ""}

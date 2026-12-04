@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, Loader2, MapPin, MessageCircle, Share2, ShoppingCart, Store, Truck } from "lucide-react";
 import { toast } from "sonner";
@@ -414,7 +415,7 @@ export default function StoreProductPage() {
         {listing.description && (
           <div className="mt-4">
             <h2 className="text-sm font-black">About this item</h2>
-            <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{listing.description}</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground"><TranslatedText text={listing.description} /></p>
           </div>
         )}
 

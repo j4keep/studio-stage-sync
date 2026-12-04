@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarClock, MapPin, Pencil, Share2, Trash2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -232,7 +233,7 @@ export default function EventDetailPage() {
         )
       ) : null}
       <div className="space-y-3 px-4 py-4">
-        {row.description ? <p className="text-sm leading-relaxed">{row.description}</p> : null}
+        {row.description ? <p className="text-sm leading-relaxed"><TranslatedText text={row.description} /></p> : null}
         {formatWhen(row.starts_at) ? (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <CalendarClock className="h-3.5 w-3.5" />

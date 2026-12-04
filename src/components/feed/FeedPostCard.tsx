@@ -1,4 +1,5 @@
 import { hasMeaningfulPlayback } from "@/lib/video-view-eligibility";
+import TranslatedText from "@/components/TranslatedText";
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import type { CSSProperties } from "react";
 import {
@@ -1460,7 +1461,7 @@ const FeedPostCard = ({
               )}
               {captionText && (
                 <p className={`text-[12px] leading-snug text-white/90 drop-shadow-md line-clamp-2 ${postTitle ? "mt-0.5" : ""}`}>
-                  {captionText}
+                  <TranslatedText text={captionText} />
                 </p>
               )}
             </div>

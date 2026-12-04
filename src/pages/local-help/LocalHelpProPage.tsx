@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -298,7 +299,7 @@ export default function LocalHelpProPage() {
           <section className="mt-6">
             <h2 className="text-base font-bold">About</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-              {pro.about || pro.gig_experience_bio}
+              <TranslatedText text={pro.about || pro.gig_experience_bio} />
             </p>
           </section>
         )}

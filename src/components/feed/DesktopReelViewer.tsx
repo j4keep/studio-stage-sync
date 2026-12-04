@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import {
   Bookmark,
   Forward,
@@ -352,7 +353,7 @@ export default function DesktopReelViewer({ items, startIndex, onClose }: Props)
                 </div>
                 <span className="text-sm font-bold text-white">{profile.display_name || "Artist"}</span>
               </button>
-              {caption && <p className="mt-2 line-clamp-3 text-sm text-white/90">{caption}</p>}
+              {caption && <p className="mt-2 line-clamp-3 text-sm text-white/90"><TranslatedText text={caption} /></p>}
             </div>
           </div>
 

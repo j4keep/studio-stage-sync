@@ -1,4 +1,5 @@
 import { hasMeaningfulPlayback } from "@/lib/video-view-eligibility";
+import TranslatedText from "@/components/TranslatedText";
 import { useEffect, useRef, useState } from "react";
 import { Play, Image as ImageIcon } from "lucide-react";
 import type { HappeningItem } from "@/lib/happening-items";
@@ -143,7 +144,7 @@ export default function HappeningThumbCard({ item, compact = false, previewActiv
 
       <div className="absolute inset-x-0 bottom-0 px-2.5 pb-2.5 pt-8">
         <p className={`${compact ? "text-[11px]" : "text-xs"} line-clamp-2 font-bold leading-[1.25] text-white drop-shadow`}>
-          {item.title}
+          <TranslatedText text={item.title} note={false} />
         </p>
         {item.subtitle ? (
           <p className="mt-0.5 truncate text-[9px] font-medium text-white/70">{item.subtitle}</p>

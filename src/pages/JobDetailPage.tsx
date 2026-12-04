@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, MapPin, Clock, Bookmark, BookmarkCheck, Building2, Sparkles, Loader2, X, Upload, Plus, Trash2, ExternalLink, CheckCircle2, FileText, Flag } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -379,7 +380,7 @@ export default function JobDetailPage() {
         </div>
 
         <Section title="About the role">
-          <p className="text-sm whitespace-pre-wrap leading-relaxed">{job.description}</p>
+          <p className="text-sm whitespace-pre-wrap leading-relaxed"><TranslatedText text={job.description} /></p>
         </Section>
 
         {job.qualifications && job.qualifications.length > 0 && (
@@ -466,7 +467,7 @@ export default function JobDetailPage() {
                     </div>
                   )}
                   <p className="text-sm font-bold">{job.title}</p>
-                  <p className="text-sm whitespace-pre-wrap leading-relaxed text-foreground/90">{job.description}</p>
+                  <p className="text-sm whitespace-pre-wrap leading-relaxed text-foreground/90"><TranslatedText text={job.description} /></p>
                   {job.location && (
                     <div className="flex items-center gap-2 pt-1">
                       <span className="text-xs text-muted-foreground inline-flex items-center gap-1">

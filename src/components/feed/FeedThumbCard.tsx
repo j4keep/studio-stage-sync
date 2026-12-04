@@ -1,4 +1,5 @@
 import { hasMeaningfulPlayback } from "@/lib/video-view-eligibility";
+import TranslatedText from "@/components/TranslatedText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -165,7 +166,7 @@ export default function FeedThumbCard({ post, compact = false, onOpen, autoPlayM
       {title && (
         <div className="px-3 pb-2.5">
           <p className={`text-foreground ${compact ? "text-xs" : "text-[13px]"} font-medium leading-[1.45] line-clamp-3`}>
-            {title}
+            <TranslatedText text={title} note={false} />
           </p>
         </div>
       )}

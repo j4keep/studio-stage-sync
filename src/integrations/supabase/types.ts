@@ -5667,6 +5667,37 @@ export type Database = {
           },
         ]
       }
+      translation_cache: {
+        Row: {
+          created_at: string
+          kind: string
+          source_hash: string
+          source_lang: string | null
+          source_text: string | null
+          target_lang: string
+          translated: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          kind: string
+          source_hash: string
+          source_lang?: string | null
+          source_text?: string | null
+          target_lang: string
+          translated: string
+        }
+        Update: {
+          created_at?: string
+          kind?: string
+          source_hash?: string
+          source_lang?: string | null
+          source_text?: string | null
+          target_lang?: string
+          translated?: string
+        }
+        Relationships: []
+      }
       tv_creator_subscriptions: {
         Row: {
           created_at: string

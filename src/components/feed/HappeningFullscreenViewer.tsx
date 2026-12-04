@@ -1,4 +1,5 @@
 import { hasMeaningfulPlayback } from "@/lib/video-view-eligibility";
+import TranslatedText from "@/components/TranslatedText";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ExternalLink, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -64,7 +65,7 @@ export default function HappeningFullscreenViewer({
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black via-black/50 to-transparent" />
             <div className="absolute inset-x-0 bottom-[max(env(safe-area-inset-bottom),2rem)] z-10 p-5">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/75">{happeningKindLabel(item.kind)}</p>
-              <h2 className="mb-2 text-xl font-bold">{item.title}</h2>
+              <h2 className="mb-2 text-xl font-bold"><TranslatedText text={item.title} /></h2>
               {item.subtitle && <p className="mb-4 text-sm text-white/80">{item.subtitle}</p>}
               {(item.route || item.kind === "post") && (
                 <button className="flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-black"

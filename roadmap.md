@@ -5,3 +5,5 @@
 - [x] Birthday correction: verified end-to-end for a legacy account with no safety record; underage and repeat corrections remain blocked; fields match at 308×44 px on mobile.
 - [x] Restyle Radio genre search cards with bold YAJ-logo colors and larger artwork.
 - [x] Enlarge Local Help Explore artwork and add a subtle accounting ledger.
+- [x] International language support: app-wide translation (6 bundled languages, others on demand), public content translation with "Translated by YAJ", YAJ Translator in messages, yaj-translate function deployed and tested.
+- [ ] Language support follow-ups: test sign-out/sign-in persistence and a two-person translated chat on real phones; localize country names, dates and sentences built from several pieces.

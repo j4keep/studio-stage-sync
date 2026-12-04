@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { preferredLanguage } from "@/lib/locale-preferences";
 import { Home, User, Compass } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ProGateModal from "@/components/ProGateModal";
@@ -24,9 +23,6 @@ type Tab = {
 
 const BottomNav = () => {
   const { user } = useAuth();
-  const lang = preferredLanguage(user?.user_metadata);
-  const navLabels: Record<string, string[]> = { es: ["Inicio","Explorar","Perfil"], fr: ["Accueil","Explorer","Profil"], ht: ["Akèy","Eksplore","Pwofil"], pt: ["Início","Explorar","Perfil"], de: ["Start","Entdecken","Profil"], it: ["Home","Esplora","Profilo"], ja: ["ホーム","探索","プロフィール"], zh: ["首页","探索","个人资料"], ar: ["الرئيسية","استكشاف","الملف الشخصي"], ko: ["홈","탐색","프로필"] };
-  const labels = navLabels[lang] || ["Home","Explore","Profile"];
   const location = useLocation();
   const navigate = useNavigate();
   const { showProModal, gatedFeature, closeProModal, activatePro } = useProGate();
@@ -67,10 +63,10 @@ const BottomNav = () => {
   }, [location.pathname]);
 
   const tabs: Tab[] = [
-    { path: "/", label: labels[0], kind: "lucide", icon: Home },
-    { path: "/explore", label: labels[1], kind: "lucide", icon: Compass },
+    { path: "/", label: "Home", kind: "lucide", icon: Home },
+    { path: "/explore", label: "Explore", kind: "lucide", icon: Compass },
     { path: "/ask-yaj", label: "YAJ AI", kind: "ai" },
-    { path: "/profile", label: labels[2], kind: "lucide", icon: User },
+    { path: "/profile", label: "Profile", kind: "lucide", icon: User },
   ];
 
   const isActive = (tab: Tab) => {

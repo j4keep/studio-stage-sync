@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { preferredLanguage } from "@/lib/locale-preferences";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -59,8 +58,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       subscription.unsubscribe();
     };
   }, []);
-
-  useEffect(() => { document.documentElement.lang = preferredLanguage(user?.user_metadata); }, [user]);
 
   const signOut = async () => {
     await supabase.auth.signOut();

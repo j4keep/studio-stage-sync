@@ -1,4 +1,5 @@
 import { Heart, MessageCircle, Eye, Bookmark, Forward } from "lucide-react";
+import TranslatedText from "@/components/TranslatedText";
 import { formatDistanceToNow } from "date-fns";
 import { useRef, useCallback } from "react";
 import { toast } from "sonner";
@@ -77,7 +78,7 @@ const ProfilePostCard = ({ post }: Props) => {
           </div>
         </div>
 
-        {post.caption && <p className="text-sm text-foreground/90 leading-relaxed mb-3">{post.caption}</p>}
+        {post.caption && <p className="text-sm text-foreground/90 leading-relaxed mb-3"><TranslatedText text={post.caption} /></p>}
 
         <div className="flex items-center gap-4 text-muted-foreground">
           <div className="flex items-center gap-1">

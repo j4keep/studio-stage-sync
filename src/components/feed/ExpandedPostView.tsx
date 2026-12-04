@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState, useCallback } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { ThumbsUp, Heart, MessageCircle, Share2, Search, UserCircle, Volume2, VolumeX, Send, ChevronLeft, Link2, MessageSquare, Copy, Bookmark, Play, User } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { motion, AnimatePresence, PanInfo } from "framer-motion";
@@ -371,7 +372,7 @@ const ExpandedPostView = ({ post, liked, likesCount, onLike, onComment, onShare,
                 </button>
               )}
             </div>
-            {post.caption && <p className="text-[13px] text-white/90 leading-snug drop-shadow line-clamp-2">{post.caption}</p>}
+            {post.caption && <p className="text-[13px] text-white/90 leading-snug drop-shadow line-clamp-2"><TranslatedText text={post.caption} /></p>}
           </div>
         </div>
 
@@ -544,7 +545,7 @@ const ExpandedPostView = ({ post, liked, likesCount, onLike, onComment, onShare,
                       <div className="flex-1 min-w-0">
                         <div className="bg-secondary rounded-2xl px-3 py-2">
                           <p className="text-[12px] font-bold text-foreground">{c.profile.display_name || "User"}</p>
-                          <p className="text-[13px] text-foreground">{renderEmojiContent(c.content)}</p>
+                          <p className="text-[13px] text-foreground">{/:[a-z0-9-]+:/.test(c.content) ? renderEmojiContent(c.content) : <TranslatedText text={c.content} />}</p>
                         </div>
                         <div className="flex items-center gap-3 mt-1 px-1">
                           <span className="text-[11px] text-muted-foreground">{formatDistanceToNow(new Date(c.created_at), { addSuffix: false })}</span>

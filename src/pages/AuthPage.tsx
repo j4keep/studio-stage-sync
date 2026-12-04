@@ -9,22 +9,36 @@ import { ageBandFromDob, ageFromDob } from "@/lib/safety-balance";
 import { signupAgeDecision, SUPPORTED_SIGNUP_COUNTRIES } from "@/lib/youth-jurisdiction";
 import { formatAuthError, isAuthNetworkError, probeSupabaseAuthReachable } from "@/lib/auth-errors";
 import { defaultLanguage, LANGUAGES } from "@/lib/locale-preferences";
+import { useI18n } from "@/i18n/I18nProvider";
 import yajLogo from "@/assets/yaj-logo.png";
 
 type AuthView = "splash" | "welcome" | "login" | "signup" | "forgot";
 
+// Kept in memory only, so the form survives the redraw that follows a language change.
+const EMPTY_DRAFT = { view: "splash" as AuthView, email: "", password: "", fullName: "", dob: "", country: "" };
+let authDraft = EMPTY_DRAFT;
+
 const AuthPage = () => {
-  const [view, setView] = useState<AuthView>("splash");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [dob, setDob] = useState("");
-  const [country, setCountry] = useState("");
-  const [language, setLanguage] = useState("en");
+  const i18n = useI18n();
+  const [view, setView] = useState<AuthView>(authDraft.view);
+  const [email, setEmail] = useState(authDraft.email);
+  const [password, setPassword] = useState(authDraft.password);
+  const [fullName, setFullName] = useState(authDraft.fullName);
+  const [dob, setDob] = useState(authDraft.dob);
+  const [country, setCountry] = useState(authDraft.country);
+  const [language, setLanguageChoice] = useState(i18n.language);
+  // Picking a language redraws the app in it straight away; the draft above keeps the form filled in.
+  const setLanguage = (code: string) => {
+    setLanguageChoice(code);
+    void i18n.setLanguage(code).catch(() => {});
+  };
+  const { user } = useAuth();
+  useEffect(() => {
+    authDraft = user ? EMPTY_DRAFT : { view, email, password, fullName, dob, country };
+  }, [user, view, email, password, fullName, dob, country]);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [backendDown, setBackendDown] = useState(false);
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();

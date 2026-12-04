@@ -18,6 +18,7 @@ import MarketplaceMoreOptionsSheet, {
 import BlockConfirmDialog from "@/components/BlockConfirmDialog";
 import { toast as sonnerToast } from "sonner";
 import { encodeCallInvite, parseCallInvite, callInviteLabel, type MessageCallKind } from "@/lib/message-call";
+import { OutgoingPreview, TranslatableMessage, TranslatorButton, TranslatorSheet, useTranslatorSettings } from "@/components/messages/YajTranslator";
 
 
 interface Profile {
@@ -83,6 +84,8 @@ const MessagesPage = () => {
   const [openMarketplaceProfile, setOpenMarketplaceProfile] = useState(false);
   const [marketplacePeerRole, setMarketplacePeerRole] = useState<"seller" | "buyer">("seller");
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
+  const [translatorOpen, setTranslatorOpen] = useState(false);
+  const [translator, updateTranslator] = useTranslatorSettings(activeConversation?.id);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   const [peerRatings, setPeerRatings] = useState<Record<string, DisplayRating>>({});
@@ -643,6 +646,7 @@ const MessagesPage = () => {
               )}
             </div>
           </button>
+          <TranslatorButton active={translator.enabled} onClick={() => setTranslatorOpen(true)} />
           <button
             type="button"
             onClick={() => void startCall("audio")}
@@ -716,7 +720,7 @@ const MessagesPage = () => {
                     isMine ? "bg-primary text-primary-foreground" : "border border-border bg-card text-foreground"
                   }`}
                 >
-                  {msg.content && <p className="whitespace-pre-wrap break-words text-sm">{msg.content}</p>}
+                  {msg.content && <TranslatableMessage text={msg.content} isMine={isMine} settings={translator} />}
                   {msg.file_url && msg.file_type?.startsWith("image/") && (
                     <img src={msg.file_url} alt={msg.file_name || "image"} className="mt-1 max-w-full rounded-lg" />
                   )}
@@ -736,6 +740,8 @@ const MessagesPage = () => {
         </div>
 
         <div className="relative z-[81] shrink-0 border-t border-border bg-background px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+          <OutgoingPreview draft={messageText} settings={translator} onUse={setMessageText} />
+          <TranslatorSheet open={translatorOpen} onClose={() => setTranslatorOpen(false)} settings={translator} onChange={updateTranslator} />
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {

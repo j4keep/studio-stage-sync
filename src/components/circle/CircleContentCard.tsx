@@ -1,4 +1,5 @@
 import { hasMeaningfulPlayback } from "@/lib/video-view-eligibility";
+import TranslatedText from "@/components/TranslatedText";
 import { useEffect, useRef, useState } from "react";
 import { CalendarPlus, Eye, Heart, HeartHandshake, MessageCircle, Pin } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
@@ -162,7 +163,7 @@ export default function CircleContentCard({ item, userId, canInteract, onChanged
       </div>
 
       {item.title && <h3 className="px-3.5 pt-2 text-[15px] font-bold tracking-tight">{item.title}</h3>}
-      {item.body && <p className="px-3.5 pt-1.5 text-[13px] leading-relaxed text-muted-foreground whitespace-pre-wrap">{item.body}</p>}
+      {item.body && <p className="px-3.5 pt-1.5 text-[13px] leading-relaxed text-muted-foreground whitespace-pre-wrap"><TranslatedText text={item.body} /></p>}
 
       {item.tags?.length > 0 && (
         <div className="flex flex-wrap gap-1 px-3.5 pt-2">
@@ -330,7 +331,7 @@ export default function CircleContentCard({ item, userId, canInteract, onChanged
           {comments.map((c) => (
             <div key={c.id} className="rounded-xl bg-muted/50 px-2.5 py-2">
               <p className="text-[10px] font-bold text-primary">{c.display_name || "Member"}</p>
-              <p className="text-[12px]">{c.body}</p>
+              <p className="text-[12px]"><TranslatedText text={c.body} /></p>
             </div>
           ))}
           {canInteract && (

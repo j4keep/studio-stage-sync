@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Bookmark,
@@ -392,7 +393,7 @@ export default function MarketplaceListingPage() {
         </button>
 
         <div>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{desc || "No description."}</p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{desc ? <TranslatedText text={desc} /> : "No description."}</p>
           <p className="mt-2 text-xs text-muted-foreground">{timeAgo(listing.created_at)}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {[listing.condition, cat?.label].filter(Boolean).join(" · ")}

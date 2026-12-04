@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -454,7 +455,7 @@ export default function GigDetailPage() {
           )}
         </div>
 
-        <p className="whitespace-pre-wrap text-sm leading-relaxed">{gig.description}</p>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed"><TranslatedText text={gig.description} /></p>
 
         {(gig.preferred_date || gig.preferred_time) && (
           <div className="rounded-2xl bg-muted p-3 text-sm">

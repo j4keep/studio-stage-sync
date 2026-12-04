@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import TranslatedText from "@/components/TranslatedText";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -340,7 +341,7 @@ export default function DealDetailPage() {
           </p>
         </div>
 
-        <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">{deal.description}</p>
+        <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap"><TranslatedText text={deal.description} /></p>
 
         <div className="grid grid-cols-3 gap-2 rounded-2xl border border-orange-500/20 bg-orange-500/5 p-3 text-center">
           <div>
@@ -466,7 +467,7 @@ export default function DealDetailPage() {
                   <p className="mt-1 text-[11px] text-muted-foreground">
                     Matched {r.offer_matched} · Easy {r.redemption_easy} · Staff {r.staff_honored}
                   </p>
-                  {r.body ? <p className="mt-1 text-sm">{r.body}</p> : null}
+                  {r.body ? <p className="mt-1 text-sm"><TranslatedText text={r.body} /></p> : null}
                   {r.business_response ? (
                     <p className="mt-2 rounded-lg bg-muted px-2 py-1.5 text-xs">
                       <span className="font-semibold">Business: </span>

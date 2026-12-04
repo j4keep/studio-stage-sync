@@ -11,3 +11,7 @@ export const LANGUAGES = Array.from(new Set(["en",...Object.keys(GROUPS).filter(
 export const languageOptionLabel = (l: {label:string;native:string}) => l.label === l.native ? l.label : l.label + " (" + l.native + ")";
 export const defaultLanguage = (country:string) => overrides[country] || countryLanguages.get(country) || "en";
 export function preferredLanguage(metadata?: Record<string,unknown> | null) { const saved=metadata?.preferred_language; return typeof saved==="string" && LANGUAGES.some(l=>l.code===saved) ? saved : defaultLanguage(typeof metadata?.country_code==="string"?metadata.country_code:""); }
+
+/** The language explicitly saved on the account, or null when the person never chose one. */
+export function savedLanguage(metadata?: Record<string,unknown> | null): string | null { const saved=metadata?.preferred_language; return typeof saved==="string" && LANGUAGES.some(l=>l.code===saved) ? saved : null; }
+export const languageNativeName = (code: string) => LANGUAGES.find(l=>l.code===code)?.native || code;
