@@ -1,6 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Camera,
+  BookOpenCheck,
+  Calculator,
+  ChartNoAxesCombined,
   Car,
   ChefHat,
   CircuitBoard,
@@ -32,6 +35,9 @@ const ICONS: Record<string, LucideIcon> = {
   catering: ChefHat,
   auto: Car,
   contractor: Drill,
+  accounting: Calculator,
+  "tax-preparation": BookOpenCheck,
+  "credit-services": ChartNoAxesCombined,
 };
 
 const PALETTES: Record<string, string> = {
@@ -49,6 +55,9 @@ const PALETTES: Record<string, string> = {
   catering: "from-[#4a2626] via-[#9a4b45] to-[#d18b5b]",
   auto: "from-[#1f252c] via-[#4d5965] to-[#9a5d42]",
   contractor: "from-[#302b26] via-[#6f5d47] to-[#b48a54]",
+  accounting: "from-[#1b355c] via-[#345aa2] to-[#7aa0dc]",
+  "tax-preparation": "from-[#17443c] via-[#248779] to-[#65baa9]",
+  "credit-services": "from-[#30254f] via-[#5d4795] to-[#947bd0]",
 };
 
 export function LocalHelpCategoryVisual({
