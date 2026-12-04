@@ -371,24 +371,50 @@ export default function LocalHelpBusinessPage() {
 
           {/* What you do */}
           <section>
-            <h3 className="text-sm font-bold">What do you offer?</h3>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">Pick one or more — e.g. Handyman</p>
+            <h3 className="text-sm font-bold">Business categories &amp; expertise</h3>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">Select all services you offer. You can add or remove categories anytime and save your profile.</p>
+            <p className="mt-2 text-xs font-bold text-primary">{categories.length} selected</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {LOCAL_HELP_CATEGORIES.map((c) => {
+              {LOCAL_HELP_CATEGORIES.filter((c) => !FINANCIAL_HELP_CATEGORY_IDS.has(c.id)).map((c) => {
                 const on = categories.includes(c.id);
                 return (
                   <button
                     key={c.id}
                     type="button"
+                    aria-pressed={on}
                     onClick={() => toggleCat(c.id)}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[12px] font-bold transition ${
+                    className={`flex min-w-0 items-center gap-1.5 rounded-xl border px-2 py-2.5 text-left text-[12px] font-bold transition ${
                       on ? "border-primary bg-primary/10 text-foreground" : "border-border bg-card text-muted-foreground"
                     }`}
                   >
                     <span className="h-9 w-9 shrink-0 overflow-hidden rounded-xl">
                       <LocalHelpCategoryVisual categoryId={c.id} compact />
                     </span>
-                    <span className="leading-tight">{c.label}</span>
+                    <span className="min-w-0 flex-1 break-words leading-tight">{c.label}</span>
+                    {on && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+            <h4 className="mt-4 text-xs font-bold">Financial &amp; Tax Services</h4>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {LOCAL_HELP_CATEGORIES.filter((c) => FINANCIAL_HELP_CATEGORY_IDS.has(c.id)).map((c) => {
+                const on = categories.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleCat(c.id)}
+                    className={`flex min-w-0 items-center gap-1.5 rounded-xl border px-2 py-2.5 text-left text-[12px] font-bold transition ${
+                      on ? "border-primary bg-primary/10 text-foreground" : "border-border bg-card text-muted-foreground"
+                    }`}
+                  >
+                    <span className="h-9 w-9 shrink-0 overflow-hidden rounded-xl">
+                      <LocalHelpCategoryVisual categoryId={c.id} compact />
+                    </span>
+                    <span className="min-w-0 flex-1 break-words leading-tight">{c.label}</span>
+                    {on && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
                   </button>
                 );
               })}
@@ -399,6 +425,9 @@ export default function LocalHelpBusinessPage() {
                 <p>List only services you are qualified and legally permitted to perform. Add your relevant CPA, EA, bookkeeping or counseling qualifications in the credentials section. Credentials you enter are not automatically verified by YAJ.</p>
                 {categories.includes("tax-preparation") && (
                   <p>Paid federal tax preparers generally must maintain a current IRS PTIN. Do not request tax returns, Social Security numbers or bank credentials in YAJ messages.</p>
+                )}
+                {categories.includes("financial-planning") && (
+                  <p>Only offer regulated financial advice when properly authorized. Describe your qualifications and the scope of your services accurately.</p>
                 )}
                 {categories.includes("credit-services") && (
                   <p>Do not promise credit score increases or removal of accurate credit information. Follow credit repair and consumer protection laws, including applicable advance-fee restrictions.</p>
