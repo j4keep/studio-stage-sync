@@ -650,8 +650,10 @@ export default function CircleLiveRoomPage() {
         description: stageDoor.declineReason || "The host removed you from the stage.",
         variant: "destructive",
       });
+      setJoiningStage(true);
       void (async () => {
         try {
+          room.cancelPreparedPublishing();
           setControlsOpen(false);
           setFaceFilterSheetOpen(false);
           setShowEnhance(false);
@@ -662,11 +664,13 @@ export default function CircleLiveRoomPage() {
           setDualLayout("none");
           await room.stopPublishing();
           rawLocalTrackRef.current = null;
-        } catch {
-          /* ignore */
+        } catch (error) {
+          toast({ title: "Could not release stage tracks", description: "Try leaving the stage again.", variant: "destructive" });
+        } finally {
+          setFocusedStageId(null);
+          stageDoor.resetToIdle();
+          setJoiningStage(false);
         }
-        setFocusedStageId(null);
-        stageDoor.resetToIdle();
       })();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -681,7 +685,8 @@ export default function CircleLiveRoomPage() {
 
   const handleRequestJoin = async () => {
     if (!stageJoinEnabled || isHost || onStage || joiningStage) return;
-    if (seatsLeft <= 0) {
+    if (stageDoor.status === "kicked" || stageDoor.status === "accepted") return;
+    if (seatsLeft <= 0 && stageDoor.status !== "requesting") {
       toast({
         title: "Stage is full",
         description: `No space available — up to ${LIVE_MOTOR_MAX_ON_STAGE} people can be on stage.`,
