@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSafetyBalance } from "@/hooks/useSafetyBalance";
 import AgeAssuranceGate from "@/components/safety/AgeAssuranceGate";
 import YouthWelcomeGate from "@/components/safety/YouthWelcomeGate";
+import LegacyAgeCorrectionGate from "@/components/safety/LegacyAgeCorrectionGate";
 import SocialBalanceGuard from "@/components/safety/SocialBalanceGuard";
 import ThemePickerSheet from "@/components/ThemePickerSheet";
 
@@ -38,8 +39,8 @@ type Props = {
  * After terms: DOB → Youth welcome → theme → Social Balance enforcement.
  */
 const SafetyRouteShell = ({ children, showThemePicker, onThemeComplete }: Props) => {
-  const { signOut } = useAuth();
-  const { policy, loading, ensurePolicyFromDob, markYouthWelcomeSeen } = useSafetyBalance();
+  const { user, signOut } = useAuth();
+  const { policy, loading, refresh, ensurePolicyFromDob, markYouthWelcomeSeen } = useSafetyBalance();
 
   if (loading) {
     return (
@@ -50,6 +51,18 @@ const SafetyRouteShell = ({ children, showThemePicker, onThemeComplete }: Props)
   }
 
   if (policy?.age_band === "under_13") {
+    // Only pre-rollout email-verified accounts can request one self-service correction.
+    // The database independently checks creation date, verification and one-time use.
+    const isLegacy = Boolean(user?.created_at &&
+      new Date(user.created_at).getTime() < Date.parse("2026-10-22T00:00:00Z") &&
+      (user.email_confirmed_at || user.confirmed_at));
+    if (isLegacy) {
+      return <LegacyAgeCorrectionGate
+        existingCountry={typeof user?.user_metadata?.country_code === "string" ? user.user_metadata.country_code : null}
+        onSaved={refresh}
+        onSignOut={signOut}
+      />;
+    }
     return (
       <Under13Blocked
         onSignOut={async () => {
