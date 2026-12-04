@@ -870,3 +870,70 @@
 .explore-tone-3 { background: hsl(var(--explore-pink)); }
 .explore-tone-3:nth-child(even) { background: hsl(var(--explore-peach)); }
 .explore-card-arrow { background: hsl(var(--explore-arrow)); color: hsl(var(--explore-arrow-ink)); }
+
+/* YAJ Radio genre browse: bold logo-colored tiles with oversized instrument art. */
+:root {
+  --radio-genre-foreground: 0 0% 100%;
+  --radio-genre-0-a: 265 88% 60%;
+  --radio-genre-0-b: 282 78% 42%;
+  --radio-genre-1-a: 326 84% 58%;
+  --radio-genre-1-b: 292 72% 43%;
+  --radio-genre-2-a: 340 88% 62%;
+  --radio-genre-2-b: 316 78% 45%;
+  --radio-genre-3-a: 280 72% 58%;
+  --radio-genre-3-b: 249 68% 43%;
+  --radio-genre-4-a: 193 86% 48%;
+  --radio-genre-4-b: 223 72% 45%;
+  --radio-genre-5-a: 217 88% 61%;
+  --radio-genre-5-b: 263 76% 48%;
+}
+.dark {
+  --radio-genre-0-a: 265 72% 45%;
+  --radio-genre-0-b: 282 66% 31%;
+  --radio-genre-1-a: 326 68% 43%;
+  --radio-genre-1-b: 292 60% 32%;
+  --radio-genre-2-a: 340 72% 46%;
+  --radio-genre-2-b: 316 64% 33%;
+  --radio-genre-3-a: 280 60% 43%;
+  --radio-genre-3-b: 249 56% 32%;
+  --radio-genre-4-a: 193 68% 36%;
+  --radio-genre-4-b: 223 60% 33%;
+  --radio-genre-5-a: 217 70% 44%;
+  --radio-genre-5-b: 263 62% 35%;
+}
+.radio-genre-card {
+  color: hsl(var(--radio-genre-foreground));
+  border: 0;
+  box-shadow: 0 10px 24px -16px hsl(265 88% 30% / 0.65);
+}
+.radio-genre-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 92% 4%, hsl(var(--radio-genre-foreground) / 0.24), transparent 42%),
+    linear-gradient(180deg, transparent 42%, hsl(265 70% 12% / 0.2));
+}
+.radio-genre-card::after {
+  content: "";
+  position: absolute;
+  width: 118px;
+  height: 118px;
+  right: -42px;
+  top: -48px;
+  border: 1px solid hsl(var(--radio-genre-foreground) / 0.2);
+  border-radius: 999px;
+  box-shadow: 0 0 0 16px hsl(var(--radio-genre-foreground) / 0.05), 0 0 0 34px hsl(var(--radio-genre-foreground) / 0.04);
+}
+.radio-genre-art {
+  color: hsl(var(--radio-genre-foreground));
+  filter: drop-shadow(0 8px 10px hsl(265 70% 12% / 0.2));
+}
+.radio-genre-label { text-shadow: 0 1px 8px hsl(265 70% 12% / 0.25); }
+.radio-genre-tone-0 { background: linear-gradient(135deg, hsl(var(--radio-genre-0-a)), hsl(var(--radio-genre-0-b))); }
+.radio-genre-tone-1 { background: linear-gradient(135deg, hsl(var(--radio-genre-1-a)), hsl(var(--radio-genre-1-b))); }
+.radio-genre-tone-2 { background: linear-gradient(135deg, hsl(var(--radio-genre-2-a)), hsl(var(--radio-genre-2-b))); }
+.radio-genre-tone-3 { background: linear-gradient(135deg, hsl(var(--radio-genre-3-a)), hsl(var(--radio-genre-3-b))); }
+.radio-genre-tone-4 { background: linear-gradient(135deg, hsl(var(--radio-genre-4-a)), hsl(var(--radio-genre-4-b))); }
+.radio-genre-tone-5 { background: linear-gradient(135deg, hsl(var(--radio-genre-5-a)), hsl(var(--radio-genre-5-b))); }

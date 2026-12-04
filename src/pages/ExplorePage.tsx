@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import booksArt from "@/assets/explore-objects/books.png.asset.json";
 import careersArt from "@/assets/explore-objects/careers.png.asset.json";
-import local_helpArt from "@/assets/explore-objects/local-help.png.asset.json";
+import local_helpArt from "@/assets/explore-objects/local-help-accounting.png.asset.json";
 import marketplaceArt from "@/assets/explore-objects/marketplace.png.asset.json";
 import radioArt from "@/assets/explore-objects/radio.png.asset.json";
 import wellnessArt from "@/assets/explore-objects/wellness.png.asset.json";
@@ -166,7 +166,7 @@ function ExploreArtwork({ item, featured = false }: { item: ExploreItem; feature
       draggable={false}
       loading="lazy"
       onError={() => setFailed(true)}
-      className={`pointer-events-none shrink-0 object-contain ${featured ? "h-[78px] w-[78px]" : item.id === "local-help" ? "h-[70px] w-[70px] scale-[1.16] origin-center" : "h-[70px] w-[70px]"}`}
+      className={`pointer-events-none shrink-0 object-contain ${featured ? "h-[78px] w-[78px]" : "h-[70px] w-[70px]"}`}
     />
   );
 }
