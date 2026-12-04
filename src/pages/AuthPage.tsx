@@ -303,16 +303,22 @@ const AuthPage = () => {
                   className="pl-10 bg-card border-border"
                 />
               </div>
-              <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <div className="relative w-full min-w-0">
+                <Calendar className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="yaj-signup-dob"
                   type="date"
-                  placeholder="Date of birth"
+                  aria-label="Date of birth"
                   value={dob}
                   max={new Date().toISOString().slice(0, 10)}
                   onChange={(e) => setDob(e.target.value)}
-                  className="pl-10 bg-card border-border"
+                  className="box-border h-10 w-full min-w-0 max-w-full pl-10 bg-card border-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left"
                 />
+                {!dob && (
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-y-px left-10 right-9 flex items-center bg-card text-sm text-muted-foreground">
+                    Date of birth
+                  </span>
+                )}
               </div>
               <label className="text-xs text-muted-foreground" htmlFor="yaj-signup-country">Country or territory of residence</label>
               <select id="yaj-signup-country" value={country} onChange={(e) => setCountry(e.target.value)} required className="w-full rounded-md border border-border bg-card px-3 py-3 text-sm text-foreground">
