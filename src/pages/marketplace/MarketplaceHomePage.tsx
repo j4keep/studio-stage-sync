@@ -363,7 +363,7 @@ export default function MarketplaceHomePage() {
       <button
         type="button"
         onClick={() => nav("/marketplace/create")}
-        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground shadow-lg lg:bottom-8"
+        className="fixed bottom-[calc(8rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground shadow-lg lg:bottom-8"
         aria-label="Post listing"
       >
         <Pencil className="h-4 w-4" />
