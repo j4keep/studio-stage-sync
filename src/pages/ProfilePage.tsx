@@ -384,36 +384,20 @@ const ProfilePage = () => {
           bannerUrl: profileInfo.banner_url || profileBanner,
         }}
         onSave={async (data) => {
-          if (!user) return;
-          const updates: any = { display_name: data.name, updated_at: new Date().toISOString() };
-
-          if (data.avatarFile) {
-            const ext = data.avatarFile.name.split(".").pop();
-            const path = `avatars/${user.id}/${Date.now()}.${ext}`;
-            const { data: uploadData } = await supabase.storage.from("media").upload(path, data.avatarFile);
-            if (uploadData) {
-              const { data: urlData } = supabase.storage.from("media").getPublicUrl(path);
-              updates.avatar_url = urlData.publicUrl;
-            }
-          }
-
-          if (data.bannerFile) {
-            const ext = data.bannerFile.name.split(".").pop();
-            const path = `banners/${user.id}/${Date.now()}.${ext}`;
-            const { data: uploadData } = await supabase.storage.from("media").upload(path, data.bannerFile);
-            if (uploadData) {
-              const { data: urlData } = supabase.storage.from("media").getPublicUrl(path);
-              updates.banner_url = urlData.publicUrl;
-            }
-          }
-
-          await supabase.from("profiles").update(updates).eq("user_id", user.id);
-          setProfileInfo((previous) => ({
-            ...previous,
-            display_name: data.name,
-            avatar_url: updates.avatar_url || previous.avatar_url,
-            banner_url: updates.banner_url || previous.banner_url,
-          }));
+          if (!user) throw new Error("Please sign in again.");
+          const updates: { display_name: string; updated_at: string; avatar_url?: string; banner_url?: string } = { display_name: data.name, updated_at: new Date().toISOString() };
+          const uploadPicture = async (file: File, kind: "avatars" | "banners") => {
+            const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+            const path = `${kind}/${user.id}/${crypto.randomUUID()}.${ext}`;
+            const { error } = await supabase.storage.from("media").upload(path, file, { contentType: file.type || "image/jpeg" });
+            if (error) throw new Error(`Could not upload ${kind === "avatars" ? "profile" : "background"} picture: ${error.message}`);
+            return supabase.storage.from("media").getPublicUrl(path).data.publicUrl;
+          };
+          if (data.avatarFile) updates.avatar_url = await uploadPicture(data.avatarFile, "avatars");
+          if (data.bannerFile) updates.banner_url = await uploadPicture(data.bannerFile, "banners");
+          const { data: saved, error } = await supabase.from("profiles").update(updates).eq("user_id", user.id).select("display_name,avatar_url,banner_url").single();
+          if (error || !saved) throw new Error(error?.message || "Profile could not be saved.");
+          setProfileInfo(previous => ({ ...previous, display_name: saved.display_name || data.name, avatar_url: saved.avatar_url, banner_url: saved.banner_url }));
           toast({ title: "Profile updated", description: "Your changes have been saved." });
         }}
       />
