@@ -1,5 +1,5 @@
 - [x] Job notifications: employer notified on apply / interview accept / decline / withdraw; applicant notified on every status change + interview invite
-- [ ] Fix publishing failure (security findings / build gate)
+- [x] Fix publishing failure (build gate)
 - [x] Clear preexisting typecheck errors (safety context, meet.ts, MessagesPage, SettingsPage)
 - [x] SEO: public-page sitemap and absolute sharing-image URLs added and verified.
 - [x] Birthday correction: verified end-to-end for a legacy account with no safety record; underage and repeat corrections remain blocked; fields match at 308×44 px on mobile.

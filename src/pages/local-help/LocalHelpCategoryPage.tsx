@@ -88,7 +88,7 @@ export default function LocalHelpCategoryPage() {
               <strong>Before hiring: </strong>{financialHelpNotice(categoryId)}
               <p className="mt-1">YAJ listings do not guarantee professional credentials or results.</p>
             </div>
-          )
+          )}
         </div>
 
         {loading && <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>}
