@@ -9,6 +9,7 @@ type Props = {
   /** No "Play widescreen" tab and no portrait fallback — just ask the user to physically
    *  rotate their phone, then render fullscreen the instant the device is landscape. */
   auto?: boolean;
+  allowPortrait?: boolean;
 };
 
 /**
@@ -22,7 +23,7 @@ type Props = {
  * - Portrait with `auto`: no tap, no CSS-rotation trick — just a "rotate your phone"
  *   prompt, since faking landscape before the user turns the device just renders sideways.
  */
-export default function LandscapeStage({ children, title = "Widescreen table", onExit, auto = false }: Props) {
+export default function LandscapeStage({ children, title = "Widescreen table", onExit, auto = false, allowPortrait = false }: Props) {
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [rotated, setRotated] = useState(false);
 
@@ -54,7 +55,7 @@ export default function LandscapeStage({ children, title = "Widescreen table", o
     } catch {
       /* fall through to the CSS rotation */
     }
-    setRotated(true);
+    if (!auto) setRotated(true);
   };
 
   const exitWide = () => {
@@ -66,6 +67,8 @@ export default function LandscapeStage({ children, title = "Widescreen table", o
       /* ignore */
     }
   };
+
+  if (allowPortrait) return <div className="fixed inset-0 z-[100] overflow-hidden bg-black" aria-label={title}>{children}</div>;
 
   if (auto && portrait && !rotated) {
     return (
@@ -97,7 +100,7 @@ export default function LandscapeStage({ children, title = "Widescreen table", o
           </button>
 
           <p className="mt-3 text-[11px] leading-relaxed text-white/40">
-            If your phone does not rotate automatically, turn it sideways after tapping.
+            Turn your phone sideways to play. If needed, disable portrait orientation lock.
           </p>
         </div>
       </div>
