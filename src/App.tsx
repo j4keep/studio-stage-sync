@@ -419,7 +419,8 @@ const ProtectedRoutes = () => {
         <Route path="/meet/inbox" element={<MeetInboxPage />} />
         <Route path="/meet/stage/:hostUserId" element={<MeetInterviewStagePage />} />
         <Route path="/meet/u/:userId" element={<MeetProfilePage />} />
-        <Route path="/local-help" element={<LocalHelpHomePage />} />
+        <Route path="/local-help" element={<Navigate to="/gigs" replace />} />
+        <Route path="/local-help/services" element={<LocalHelpHomePage />} />
         <Route path="/local-help/business" element={<LocalHelpBusinessPage />} />
         <Route path="/local-help/pro/:userId" element={<LocalHelpProPage />} />
         <Route path="/local-help/:categoryId" element={<LocalHelpCategoryPage />} />
