@@ -25,6 +25,9 @@ export const LOCAL_HELP_CATEGORIES: LocalHelpCategory[] = [
   { id: "catering", label: "Catering", emoji: "🍽", gradient: "from-rose-300 to-red-500", searchHint: "catering" },
   { id: "auto", label: "Auto Repair", emoji: "🚗", gradient: "from-zinc-400 to-neutral-600", searchHint: "mobile mechanic" },
   { id: "contractor", label: "General Contractor", emoji: "🏗", gradient: "from-stone-400 to-stone-600", searchHint: "general contractor" },
+  { id: "accounting", label: "Accounting & Bookkeeping", emoji: "📒", gradient: "from-blue-500 to-indigo-700", searchHint: "accountant bookkeeper payroll small business" },
+  { id: "tax-preparation", label: "Tax Preparation", emoji: "🧾", gradient: "from-emerald-500 to-teal-700", searchHint: "tax return preparation tax filing CPA enrolled agent" },
+  { id: "credit-services", label: "Credit Counseling & Repair", emoji: "📊", gradient: "from-violet-500 to-indigo-700", searchHint: "credit counseling dispute inaccurate credit report information" },
 ];
 
 export const TRENDING_SERVICES = [
@@ -35,6 +38,8 @@ export const TRENDING_SERVICES = [
   "DJ this weekend",
   "Lawn care",
   "Plumbing",
+  "Tax preparation",
+  "Bookkeeping",
 ];
 
 export const PROJECT_TYPES: ServiceOption[] = [
@@ -93,6 +98,9 @@ export function categorySpecialtyPlaceholder(categories: string[] | undefined) {
     catering: "Parties, trays, setup, serving",
     auto: "Diagnostics, brakes, battery, mobile repair",
     contractor: "Renovations, carpentry, repairs, project management",
+    accounting: "Bookkeeping, payroll, reconciliations, financial statements",
+    "tax-preparation": "Personal and business tax returns, tax planning, IRS notices",
+    "credit-services": "Credit counseling, budgeting, disputes of inaccurate credit report information",
   };
   return examples[first || ""] || "Add the services and specialties you want customers to find you for";
 }
@@ -202,4 +210,20 @@ export function estimateLocalHelpNeed(text: string) {
     skills: skills.length ? skills : ["General help"],
     summary: `Detected need: ${title}. Suggested category: ${getLocalHelpCategory(categoryId)?.label || categoryId}. Estimated ${duration} · $${budgetLow}–$${budgetHigh}.`,
   };
+}
+
+/** Financial services require extra care; profile claims are not automatically credential-verified. */
+export const FINANCIAL_HELP_CATEGORY_IDS = new Set(["accounting", "tax-preparation", "credit-services"]);
+
+export function financialHelpNotice(categoryId: string | undefined): string | null {
+  if (categoryId === "tax-preparation") {
+    return "Paid federal tax return preparers generally need a current IRS PTIN. Ask about qualifications, fees and signing the return. Do not send SSNs, tax returns or banking details in YAJ chat.";
+  }
+  if (categoryId === "credit-services") {
+    return "No one can guarantee a higher credit score or remove accurate, current negative information. Credit repair organizations must comply with applicable consumer-protection laws, including restrictions on advance fees. Do not share SSNs or credit reports in public listings or YAJ chat.";
+  }
+  if (categoryId === "accounting") {
+    return "Confirm qualifications and the scope of accounting services before hiring. A listed credential is provider-supplied unless independently verified. Keep banking credentials and confidential financial documents out of public listings and chat.";
+  }
+  return null;
 }
