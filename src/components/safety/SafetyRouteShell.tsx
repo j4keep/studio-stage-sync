@@ -3,6 +3,7 @@ import { Shield } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSafetyBalance } from "@/hooks/useSafetyBalance";
 import AgeAssuranceGate from "@/components/safety/AgeAssuranceGate";
+import AccountAgeSupport from "@/components/safety/AccountAgeSupport";
 import YouthWelcomeGate from "@/components/safety/YouthWelcomeGate";
 import LegacyAgeCorrectionGate from "@/components/safety/LegacyAgeCorrectionGate";
 import SocialBalanceGuard from "@/components/safety/SocialBalanceGuard";
@@ -20,6 +21,7 @@ const Under13Blocked = ({ onSignOut }: { onSignOut: () => void }) => (
     <p className="text-sm text-muted-foreground text-center mb-6 max-w-sm">
       YAJ social accounts are currently available for users 13 and older. This helps us meet child-privacy obligations and keep Youth Mode focused on teens.
     </p>
+    <div className="w-full max-w-sm mb-3"><AccountAgeSupport /></div>
     <button
       type="button"
       onClick={onSignOut}
