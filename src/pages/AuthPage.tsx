@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ageBandFromDob, ageFromDob } from "@/lib/safety-balance";
 import { signupAgeDecision, SUPPORTED_SIGNUP_COUNTRIES } from "@/lib/youth-jurisdiction";
 import { formatAuthError, isAuthNetworkError, probeSupabaseAuthReachable } from "@/lib/auth-errors";
+import { defaultLanguage, LANGUAGES } from "@/lib/locale-preferences";
 import yajLogo from "@/assets/yaj-logo.png";
 
 type AuthView = "splash" | "welcome" | "login" | "signup" | "forgot";
@@ -19,6 +20,7 @@ const AuthPage = () => {
   const [fullName, setFullName] = useState("");
   const [dob, setDob] = useState("");
   const [country, setCountry] = useState("");
+  const [language, setLanguage] = useState("en");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [backendDown, setBackendDown] = useState(false);
@@ -117,6 +119,7 @@ const AuthPage = () => {
           display_name: fullName,
           date_of_birth: dob,
           country_code: country,
+          preferred_language: language,
           age_band: band,
         },
       },
@@ -324,9 +327,13 @@ const AuthPage = () => {
                 />
               </div>
               <label className="text-xs text-muted-foreground" htmlFor="yaj-signup-country">Country or territory of residence</label>
-              <select id="yaj-signup-country" value={country} onChange={(e) => setCountry(e.target.value)} required className="w-full rounded-md border border-border bg-card px-3 py-3 text-sm text-foreground">
+              <select id="yaj-signup-country" value={country} onChange={(e) => { setCountry(e.target.value); setLanguage(defaultLanguage(e.target.value)); }} required className="w-full rounded-md border border-border bg-card px-3 py-3 text-sm text-foreground">
                 <option value="">Select your country</option>
                 {SUPPORTED_SIGNUP_COUNTRIES.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
+              </select>
+              <label className="text-xs text-muted-foreground" htmlFor="yaj-signup-language">Preferred language</label>
+              <select id="yaj-signup-language" value={language} onChange={e => setLanguage(e.target.value)} className="w-full rounded-md border border-border bg-card px-3 py-3 text-sm text-foreground">
+                {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.native} ({l.label})</option>)}
               </select>
               <p className="text-[10px] text-muted-foreground -mt-2">
                 Minimum signup age depends on where you live. Teens receive YAJ Youth protections and parental time controls.
