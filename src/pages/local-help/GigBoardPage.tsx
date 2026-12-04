@@ -24,6 +24,7 @@ type GigRow = {
   urgency: string;
   created_at: string;
   poster_id: string;
+  status: string;
   media?: any;
 };
 
@@ -49,8 +50,8 @@ export default function GigBoardPage() {
     setLoading(true);
     const { data } = await (supabase as any)
       .from("gig_listings")
-      .select("id,title,description,category,location,budget_min,budget_max,urgency,created_at,poster_id,media")
-      .eq("status", "open")
+      .select("id,title,description,category,location,budget_min,budget_max,urgency,created_at,poster_id,media,status")
+      .in("status", ["open", "assigned", "in_progress"])
       .order("created_at", { ascending: false })
       .limit(60);
     const blocked = user ? await listBlockedPeerIds(user.id) : new Set<string>();
@@ -78,7 +79,7 @@ export default function GigBoardPage() {
           g.category.toLowerCase().includes(n),
       );
     }
-    return items;
+    return [...items].sort((a, b) => Number(a.status !== "open") - Number(b.status !== "open"));
   }, [gigs, q, cat, localArea.address, localArea.lat, localArea.lng, localArea.sharing]);
 
   return (
@@ -201,7 +202,7 @@ export default function GigBoardPage() {
         {loading && <p className="py-10 text-center text-sm text-muted-foreground">Loading gigs…</p>}
         {!loading && filtered.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border p-8 text-center">
-            <p className="text-sm font-semibold">No open gigs here yet</p>
+            <p className="text-sm font-semibold">No available gigs here yet</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {user ? "Be the first — post what you need fixed." : "Sign in to post what you need fixed."}
             </p>
@@ -217,12 +218,15 @@ export default function GigBoardPage() {
         <div className="grid grid-cols-2 gap-3">
           {filtered.map((g) => {
             const photo = gigPhotos(g.media)[0];
+            const inProgress = g.status === "assigned" || g.status === "in_progress";
             return (
               <button
                 key={g.id}
                 type="button"
+                disabled={inProgress}
+                aria-label={inProgress ? `${g.title} — in progress, no longer accepting helpers` : g.title}
                 onClick={() => nav(`/gigs/${g.id}`)}
-                className="overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition active:scale-[0.99]"
+                className={`overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition ${inProgress ? "cursor-not-allowed opacity-55 grayscale" : "active:scale-[0.99]"}`}
               >
                 <div className="relative aspect-square w-full bg-muted">
                   {photo ? (
@@ -233,7 +237,7 @@ export default function GigBoardPage() {
                     </div>
                   )}
                   <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
-                    Gig
+                    {inProgress ? "In progress" : "Gig"}
                   </span>
                 </div>
                 <div className="p-2.5">
