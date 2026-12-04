@@ -8,19 +8,14 @@
  * Client validation is UX only: backend age assurance and jurisdiction enforcement
  * are required before claiming regulatory compliance.
  */
-export const SUPPORTED_SIGNUP_COUNTRIES = [
-  { code: "AU", label: "Australia" },
-  { code: "CA", label: "Canada" },
-  { code: "GB", label: "United Kingdom" },
-  { code: "US", label: "United States" },
-  { code: "OTHER", label: "Other country / territory" },
-] as const;
+import { COUNTRIES } from "./locale-preferences";
+export const SUPPORTED_SIGNUP_COUNTRIES = COUNTRIES;
 
 export type CountryCode = typeof SUPPORTED_SIGNUP_COUNTRIES[number]["code"];
 
 export function minimumSocialAge(country: string): number {
   // Conservative default; do not claim unspecified jurisdictions allow 13-year-olds.
-  return country === "AU" ? 16 : 13;
+  return country === "AU" ? 16 : ["US", "GB", "CA"].includes(country) ? 13 : 18;
 }
 
 export function signupAgeDecision(age: number | null, country: string): {
@@ -28,7 +23,7 @@ export function signupAgeDecision(age: number | null, country: string): {
   message: string;
 } {
   if (!country) return { allowed: false, message: "Please select your country or territory." };
-  if (country === "OTHER") return {
+  if (!COUNTRIES.some(c => c.code === country)) return {
     allowed: false,
     message: "YAJ is not yet accepting registrations from this country. Contact support for availability.",
   };
