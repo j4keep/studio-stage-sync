@@ -53,6 +53,11 @@ Deno.serve(async (req) => {
     const { error: followerErr } = await admin.from("follows").delete().eq("following_id", accountId);
     if (followerErr) throw new Error("Could not clean up incoming follows: " + followerErr.message);
 
+    // Public Local Help service listings are account-owned data. Remove them
+    // before auth deletion so the profile cannot survive as an orphan listing.
+    const { error: proErr } = await admin.from("pro_profiles").delete().eq("user_id", accountId);
+    if (proErr) throw new Error("Could not delete Local Help business profile: " + proErr.message);
+
     const { error: deleteErr } = await admin.auth.admin.deleteUser(accountId);
     if (deleteErr) throw deleteErr;
 
