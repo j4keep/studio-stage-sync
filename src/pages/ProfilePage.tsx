@@ -388,7 +388,8 @@ const ProfilePage = () => {
           const updates: { display_name: string; updated_at: string; avatar_url?: string; banner_url?: string } = { display_name: data.name, updated_at: new Date().toISOString() };
           const uploadPicture = async (file: File, kind: "avatars" | "banners") => {
             const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-            const path = `${kind}/${user.id}/${crypto.randomUUID()}.${ext}`;
+            // Both profile images use the proven avatar storage namespace; unique names keep them separate.
+            const path = `avatars/${user.id}/${kind === "banners" ? "banner-" : ""}${crypto.randomUUID()}.${ext}`;
             const { error } = await supabase.storage.from("media").upload(path, file, { contentType: file.type || "image/jpeg" });
             if (error) throw new Error(`Could not upload ${kind === "avatars" ? "profile" : "background"} picture: ${error.message}`);
             return supabase.storage.from("media").getPublicUrl(path).data.publicUrl;
