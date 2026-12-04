@@ -51,6 +51,7 @@ export default function LocationGate() {
         </p>
         <MarketplaceLocationCard
           userId={user.id}
+          allowSetup
           title="Your location"
           onChanged={() => {
             setDone(true);
