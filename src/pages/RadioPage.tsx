@@ -368,7 +368,7 @@ const RadioPage = () => {
     );
   }
 
-  if (showRadioSearch) return searchScreen;
+  if (showRadioSearch) return <>{searchScreen}<BoostAdOverlay songPlayCount={songPlayCount} onAdComplete={resetSongPlayCount} interval={3} /></>;
 
   if (!currentTrack) {
     return (
