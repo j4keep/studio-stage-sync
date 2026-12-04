@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { getOrCreatePersonalCircle, leaveCircle, listCircleDirectory, updateCircle } from "@/lib/circles";
+import { useQuery } from "@tanstack/react-query";
+import { listActivePublicLiveSessions, liveSessionRoute } from "@/lib/circle-live";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import CircleFollowingFeed from "@/components/circle/CircleFollowingFeed";
@@ -96,6 +98,7 @@ export default function MyCircleRedirect() {
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const [circleSearch, setCircleSearch] = useState("");
 
+  const { data: liveNow = [] } = useQuery({ queryKey: ["live-now", user?.id], queryFn: () => listActivePublicLiveSessions(20, user?.id), enabled: !!user?.id, refetchInterval: 4000 });
   const hasCompletedIntro = Boolean(user?.user_metadata?.circle_onboarding_complete);
 
   useEffect(() => {
@@ -270,6 +273,13 @@ export default function MyCircleRedirect() {
             Follow what is happening across the Circles you joined, or discover new communities.
           </p>
 
+          {liveNow.length > 0 && <div className="mt-4 flex gap-4 overflow-x-auto px-1 py-2">
+            {liveNow.map(s => <button key={s.id} type="button" onClick={() => navigate(liveSessionRoute(s))} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5" aria-label={`Watch ${s.host_display_name || "member"} live`}>
+              <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-muted ring-[3px] ring-red-600 ring-offset-2 ring-offset-background motion-safe:animate-pulse overflow-hidden">{s.host_avatar_url ? <img src={s.host_avatar_url} alt="" className="h-full w-full object-cover"/> : <Users className="h-6 w-6"/>}</span>
+              <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[9px] font-bold text-white">{s.circle_id ? "Circle LIVE" : "Feed LIVE"}</span>
+              <span className="w-full truncate text-center text-[11px] font-semibold">{s.host_display_name || "YAJ member"}</span>
+            </button>)}
+          </div>}
           <div className="mt-5 grid grid-cols-4 gap-1.5 rounded-[22px] border border-border bg-card p-1.5">
             {([
               ["home", "Home", Home],
