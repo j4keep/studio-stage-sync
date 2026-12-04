@@ -20,13 +20,15 @@ type Props = {
   title?: string;
   onChanged?: () => void;
   compact?: boolean;
+  /** Allow editing directly in the first-time location prompt. */
+  allowSetup?: boolean;
 };
 
 /**
  * One small card that handles "my location" for the marketplace: a toggle plus
  * either the phone's GPS or a picked address. Delivery prices come out automatically.
  */
-export default function MarketplaceLocationCard({ userId, title = "YAJ Local Area", onChanged, compact = false }: Props) {
+export default function MarketplaceLocationCard({ userId, title = "YAJ Local Area", onChanged, compact = false, allowSetup = false }: Props) {
   const nav = useNavigate();
   const route = useLocation();
   const { location, loading, save, setSharing } = useMyMarketplaceLocation(userId);
@@ -86,7 +88,7 @@ export default function MarketplaceLocationCard({ userId, title = "YAJ Local Are
   };
 
   const hasPoint = location.lat != null && location.lng != null;
-  const editingAllowed = route.pathname === "/settings";
+  const editingAllowed = route.pathname === "/settings" || allowSetup;
   const mode = getLocalAreaMode(location);
 
   return (
