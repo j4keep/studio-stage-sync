@@ -222,16 +222,18 @@ function PowerSlider({
     draggingRef.current = true;
     update(e.clientY);
     const move = (ev: PointerEvent) => {
-      if (!draggingRef.current) return;
+      if (!draggingRef.current || ev.pointerId !== e.pointerId) return;
       ev.preventDefault();
       update(ev.clientY);
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       draggingRef.current = false;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
-      onRelease(valueRef.current);
+      if (ev.type === "pointerup") onRelease(valueRef.current);
+      else onChange(0);
       valueRef.current = 0;
       setFill(0);
     };
@@ -772,7 +774,16 @@ export default function PoolTable({
           independently right-anchored elements that could overlap depending on content
           height — they're now one column, stacked top-to-bottom, so that's impossible. */}
       <div className="flex h-full w-full items-stretch justify-center gap-1.5 px-0.5">
-        <div ref={wrapRef} className="flex h-full flex-1 items-center justify-center">
+        <div className="flex w-[clamp(72px,12vw,130px)] shrink-0 flex-col items-start pt-2"><PoolPod
+          name={myName}
+          avatarUrl={myAvatar}
+          group={myGroup}
+          balls={balls}
+          active={myTurn && !finished}
+          size="sm"
+          badge={myTurn && !finished ? (ballInHand ? "Place cue ball" : "Your turn") : undefined}
+        /></div>
+        <div ref={wrapRef} className="flex min-w-0 h-full flex-1 items-center justify-center">
           <canvas ref={canvasRef} className="touch-none" style={{ touchAction: "none" }} />
         </div>
         <div className="flex h-full shrink-0 flex-col items-end gap-1 py-1.5">
@@ -803,20 +814,6 @@ export default function PoolTable({
             <PowerSlider disabled={!canShoot} onChange={handlePowerChange} onRelease={handlePowerRelease} />
           </div>
         </div>
-      </div>
-
-      {/* My HUD — top-left, the only corner without other chrome to collide with. Whose
-          turn it is shows as a glow on the active player's own pod, never text on the felt. */}
-      <div className="pointer-events-none absolute left-0 top-0 z-30 flex items-start gap-1.5 px-2 pt-1.5">
-        <PoolPod
-          name={myName}
-          avatarUrl={myAvatar}
-          group={myGroup}
-          balls={balls}
-          active={myTurn && !finished}
-          size="sm"
-          badge={myTurn && !finished ? (ballInHand ? "Place cue ball" : "Your turn") : undefined}
-        />
       </div>
 
       {help ? (
