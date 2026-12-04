@@ -11,6 +11,7 @@ type Props = {
   onPick: (person: Person) => void;
   title?: string;
   multiSelect?: boolean;
+  initialTab?: Tab;
   maxSelections?: number;
   onConfirmMultiple?: (people: Person[]) => void;
 };
@@ -25,11 +26,12 @@ export default function OpponentPickerSheet({
   onPick,
   title = "Choose an opponent",
   multiSelect = false,
+  initialTab = "Following",
   maxSelections = 3,
   onConfirmMultiple,
 }: Props) {
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("Following");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [query, setQuery] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
@@ -51,10 +53,10 @@ export default function OpponentPickerSheet({
         const { data } = await db.from("follows").select("follower_id").eq("following_id", user.id).limit(50);
         ids = (data || []).map((r: any) => r.follower_id);
       } else if (tab === "Circle") {
-        const { data: mine } = await db.from("savings_circle_members").select("circle_id").eq("user_id", user.id);
+        const { data: mine } = await db.from("circle_members").select("circle_id").eq("user_id", user.id).eq("status", "approved");
         const circleIds = (mine || []).map((r: any) => r.circle_id);
         if (circleIds.length) {
-          const { data } = await db.from("savings_circle_members").select("user_id").in("circle_id", circleIds).limit(80);
+          const { data } = await db.from("circle_members").select("user_id").in("circle_id", circleIds).eq("status", "approved").limit(80);
           ids = Array.from(new Set((data || []).map((r: any) => r.user_id))).filter((id) => id !== user.id) as string[];
         }
       }
@@ -105,7 +107,8 @@ export default function OpponentPickerSheet({
 
   useEffect(() => {
     if (!open) setSelected([]);
-  }, [open]);
+    else setTab(initialTab);
+  }, [open, initialTab]);
 
   if (!open) return null;
 
