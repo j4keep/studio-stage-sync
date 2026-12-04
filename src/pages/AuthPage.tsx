@@ -303,22 +303,25 @@ const AuthPage = () => {
                   className="pl-10 bg-card border-border"
                 />
               </div>
-              <div className="relative w-full min-w-0">
-                <Calendar className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
+              {/* iOS Safari gives native date inputs an intrinsic width that can
+                  overflow their container. Render a normal-sized field and let
+                  the transparent native control handle opening the picker. */}
+              <div className="relative h-10 w-full min-w-0 max-w-full overflow-hidden rounded-md border border-border bg-card">
+                <Calendar aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 left-10 right-3 flex items-center truncate text-sm ${dob ? "text-foreground" : "text-muted-foreground"}`}>
+                  {dob
+                    ? new Date(`${dob}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+                    : "Date of birth"}
+                </span>
+                <input
                   id="yaj-signup-dob"
                   type="date"
                   aria-label="Date of birth"
                   value={dob}
                   max={new Date().toISOString().slice(0, 10)}
                   onChange={(e) => setDob(e.target.value)}
-                  className="box-border h-10 w-full min-w-0 max-w-full pl-10 bg-card border-border [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left"
+                  className="absolute inset-0 h-full w-full min-w-0 max-w-full cursor-pointer opacity-0"
                 />
-                {!dob && (
-                  <span aria-hidden="true" className="pointer-events-none absolute inset-y-px left-10 right-9 flex items-center bg-card text-sm text-muted-foreground">
-                    Date of birth
-                  </span>
-                )}
               </div>
               <label className="text-xs text-muted-foreground" htmlFor="yaj-signup-country">Country or territory of residence</label>
               <select id="yaj-signup-country" value={country} onChange={(e) => setCountry(e.target.value)} required className="w-full rounded-md border border-border bg-card px-3 py-3 text-sm text-foreground">
