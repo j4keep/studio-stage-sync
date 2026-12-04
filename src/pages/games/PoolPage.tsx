@@ -58,6 +58,8 @@ export default function PoolPage() {
 
   const written = useRef<string | null>(null);
   const [picker, setPicker] = useState(false);
+  const [onlinePicker, setOnlinePicker] = useState(false);
+  const difficulty = useRef<"easy" | "medium" | "hard">("medium");
   const [seated, setSeated] = useState(false);
   const [muted, setMuted] = useState(poolSfx.muted);
   const [myAvatar, setMyAvatar] = useState<string | null>(null);
@@ -130,7 +132,7 @@ export default function PoolPage() {
   const mySeat: Seat = ((me?.seat ?? 1) === 1 ? 0 : 1) as Seat;
   const oppSeat: Seat = mySeat === 0 ? 1 : 0;
   const finished = pool.phase === "over";
-  const myTurn = game?.status === "active" && !finished && pool.turnSeat === mySeat;
+  const myTurn = !!me && game?.status === "active" && !finished && pool.turnSeat === mySeat && (game.mode === "solo" || game.current_turn_user_id === user?.id);
 
   // Reset shot-replay bookkeeping whenever a different game is loaded.
   useEffect(() => {
@@ -191,12 +193,12 @@ export default function PoolPage() {
   };
 
   const handleShoot = (angle: number, power: number) => {
-    if (!myTurn || playback) return;
+    if (!myTurn || playback || committing || pendingRef.current || poolRef.current.ballInHand || !Number.isFinite(angle) || !Number.isFinite(power)) return;
     takeShot(mySeat, angle, power);
   };
 
   const handlePlaceCue = (x: number, y: number) => {
-    if (!game || !myTurn || !pool.ballInHand) return;
+    if (!game || !myTurn || !pool.ballInHand || playback || committing) return;
     if (!canPlaceCueBall(pool.balls, x, y)) {
       toast({ title: "Place the cue ball in a clear spot on the table" });
       return;
@@ -229,13 +231,13 @@ export default function PoolPage() {
     }
 
     setCommitting(true);
-    void commit(resolution.nextState, n, nextTurnUserId).finally(() => setCommitting(false));
+    void commit(resolution.nextState, n, nextTurnUserId).catch(async () => { toast({ title: "Shot could not be saved", description: "Reconnecting to the table.", variant: "destructive" }); await refresh(); }).finally(() => setCommitting(false));
     if (resolution.message) toast({ title: resolution.message });
   };
 
   // Drive the computer's turn in solo mode: place ball-in-hand if needed, then shoot.
   useEffect(() => {
-    if (!game || game.mode !== "solo" || finished || playback) return;
+    if (!game || game.mode !== "solo" || game.status !== "active" || !seated || finished || playback || committing || pendingRef.current) return;
     if (pool.turnSeat !== oppSeat) return;
     const t = window.setTimeout(() => {
       let state = poolRef.current;
@@ -246,10 +248,11 @@ export default function PoolPage() {
         if (game) setGame({ ...game, game_state: { ...game.game_state, pool: state } });
       }
       const { angle, power } = computerShot(state, oppSeat);
-      takeShot(oppSeat, angle, power, state);
+      const spread = difficulty.current === "easy" ? 0.22 : difficulty.current === "hard" ? 0 : 0.07;
+      takeShot(oppSeat, angle + (Math.random() - 0.5) * spread, power, state);
     }, 900);
     return () => window.clearTimeout(t);
-  }, [game?.id, pool.turnSeat, finished, playback, moveNumber]);
+  }, [game?.id, game?.status, pool.turnSeat, finished, playback, moveNumber, committing, seated]);
 
   const rematch = async () => {
     if (!user || !game) return;
@@ -365,13 +368,13 @@ export default function PoolPage() {
       : undefined;
 
   return (
-    <LandscapeStage auto title="8-Ball Pool" onExit={() => navigate("/games")}>
+    <LandscapeStage auto allowPortrait={!seated || finished} title="8-Ball Pool" onExit={() => navigate("/games")}>
       <div className="relative h-full w-full">
         <PoolTable
           balls={pool.balls}
           playback={playback}
           onPlaybackDone={handlePlaybackDone}
-          interactive={Boolean(myTurn && !playback && !finished && !committing)}
+          interactive={Boolean(seated && myTurn && !playback && !finished && !committing)}
           ballInHand={pool.ballInHand}
           onShoot={handleShoot}
           onPlaceCue={handlePlaceCue}
@@ -420,7 +423,10 @@ export default function PoolPage() {
 
 
         <PoolIntro
-          open={!seated && !finished}
+          open={!seated && !finished && game.status === "active"}
+          resumeMatch={game.mode === "multiplayer"}
+          onDifficulty={level => { difficulty.current = level; }}
+          onOnlineMatch={() => { setOnlinePicker(true); setPicker(true); }}
           subtitle={game.mode === "solo" ? "Solo table vs the house computer" : `You vs ${opponentName}`}
           muted={muted}
           onToggleMute={toggleMute}
@@ -448,7 +454,7 @@ export default function PoolPage() {
               }
             })();
           }}
-          onQuickMatch={() => setPicker(true)}
+          onQuickMatch={() => { setOnlinePicker(false); setPicker(true); }}
         />
 
       </div>
@@ -470,7 +476,8 @@ export default function PoolPage() {
           setPicker(false);
           void challenge(p.user_id, p.display_name || "your opponent");
         }}
-        title="Challenge to 8-Ball Pool"
+        title={onlinePicker ? "Find a YAJ opponent" : "Challenge to 8-Ball Pool"}
+        initialTab={onlinePicker ? "Search" : "Following"}
       />
     </LandscapeStage>
   );
