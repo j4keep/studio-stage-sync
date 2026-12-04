@@ -18,6 +18,7 @@ import {
   Sparkles,
   Truck,
   Wrench,
+  Wallet,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -38,6 +39,7 @@ const ICONS: Record<string, LucideIcon> = {
   accounting: Calculator,
   "tax-preparation": BookOpenCheck,
   "credit-services": ChartNoAxesCombined,
+  "financial-planning": Wallet,
 };
 
 const PALETTES: Record<string, string> = {
@@ -58,6 +60,7 @@ const PALETTES: Record<string, string> = {
   accounting: "from-[#1b355c] via-[#345aa2] to-[#7aa0dc]",
   "tax-preparation": "from-[#17443c] via-[#248779] to-[#65baa9]",
   "credit-services": "from-[#30254f] via-[#5d4795] to-[#947bd0]",
+  "financial-planning": "from-[#47321d] via-[#92672f] to-[#c6a064]",
 };
 
 export function LocalHelpCategoryVisual({
@@ -77,14 +80,14 @@ export function LocalHelpCategoryVisual({
       <div className="absolute inset-0 opacity-70 [background-image:radial-gradient(circle_at_20%_20%,rgba(255,255,255,.22),transparent_28%),linear-gradient(135deg,transparent_45%,rgba(255,255,255,.07)_46%,transparent_52%)]" />
       <div className="absolute -right-7 -top-8 h-28 w-28 rounded-full border border-white/10 bg-white/5" />
       <div className="absolute -bottom-12 -left-8 h-32 w-32 rounded-full border border-white/10 bg-black/10" />
-      <div className={`absolute ${compact ? "left-4 top-1/2 -translate-y-1/2" : "left-5 bottom-5"} flex items-center gap-3`}>
-        <div className={`flex ${compact ? "h-11 w-11" : "h-14 w-14"} items-center justify-center rounded-2xl border border-white/20 bg-black/20 shadow-xl backdrop-blur-sm`}>
+      <div className={`absolute ${compact ? "inset-0 justify-center" : "inset-x-3 top-1/2 -translate-y-1/2"} flex min-w-0 items-center gap-2`}>
+        <div className={`flex ${compact ? "h-full w-full" : "h-10 w-10 sm:h-12 sm:w-12"} shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-black/20 shadow-xl backdrop-blur-sm`}>
           <Icon className={compact ? "h-5 w-5 text-white" : "h-7 w-7 text-white"} strokeWidth={1.8} />
         </div>
         {!compact && label && (
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-white/65">Local service</p>
-            <p className="mt-0.5 text-base font-black text-white drop-shadow">{label}</p>
+          <div className="min-w-0">
+            <p className="text-[9px] font-black uppercase tracking-wider text-white/65">Local service</p>
+            <p className="mt-0.5 break-words text-sm font-black leading-tight text-white drop-shadow">{label}</p>
           </div>
         )}
       </div>
