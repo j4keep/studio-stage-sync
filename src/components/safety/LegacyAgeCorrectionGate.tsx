@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
+import AccountAgeSupport from "@/components/safety/AccountAgeSupport";
 import { supabase } from "@/integrations/supabase/client";
 import { ageFromDob } from "@/lib/safety-balance";
 import { signupAgeDecision, SUPPORTED_SIGNUP_COUNTRIES } from "@/lib/youth-jurisdiction";
@@ -82,7 +83,8 @@ export default function LegacyAgeCorrectionGate({ existingCountry, onSaved, onSi
           className="h-11 w-full rounded-xl bg-primary font-semibold text-primary-foreground disabled:opacity-50">
           {busy ? "Confirming…" : "Confirm age and continue"}
         </button>
-        <button type="button" onClick={() => void onSignOut()}
+        <AccountAgeSupport />
+        <button type="button" onClick={() => void onSignOut() }
           className="w-full py-2 text-sm text-muted-foreground">Sign out</button>
         <p className="text-xs text-muted-foreground">
           Accounts that do not meet the minimum age cannot be unlocked here. For an incorrect birth
