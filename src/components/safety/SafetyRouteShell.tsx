@@ -7,6 +7,7 @@ import YouthWelcomeGate from "@/components/safety/YouthWelcomeGate";
 import LegacyAgeCorrectionGate from "@/components/safety/LegacyAgeCorrectionGate";
 import SocialBalanceGuard from "@/components/safety/SocialBalanceGuard";
 import ThemePickerSheet from "@/components/ThemePickerSheet";
+import { isVerifiedLegacyAgeCorrectionAccount } from "@/lib/legacy-age-correction";
 
 const Under13Blocked = ({ onSignOut }: { onSignOut: () => void }) => (
   <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6">

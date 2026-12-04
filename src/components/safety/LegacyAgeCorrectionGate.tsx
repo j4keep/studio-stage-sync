@@ -10,6 +10,8 @@ type Props = {
   onSignOut: () => Promise<void>;
 };
 
+const fieldClassName = "block h-11 w-full min-w-0 max-w-full rounded-lg border border-border bg-background px-3 py-0 text-sm text-foreground";
+
 /** Recovery is only offered for pre-rollout, email-verified legacy accounts.
  * The database independently verifies eligibility and enforces a single use.
  */
@@ -56,13 +58,13 @@ export default function LegacyAgeCorrectionGate({ existingCountry, onSaved, onSi
           <label htmlFor="legacy-dob" className="text-sm font-semibold">Correct date of birth</label>
           <input id="legacy-dob" aria-label="Correct date of birth" type="date" value={dob}
             max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDob(e.target.value)}
-            className="h-11 w-full min-w-0 max-w-full rounded-lg border border-border bg-background px-3 text-foreground" />
+            autoComplete="bday" required className={`${fieldClassName} [appearance:none]`} />
         </div>
         {!existingCountry && (
           <div className="space-y-2">
             <label htmlFor="legacy-country" className="text-sm font-semibold">Country of residence</label>
             <select id="legacy-country" value={country} onChange={(e) => setCountry(e.target.value)}
-              className="h-11 w-full rounded-lg border border-border bg-background px-3 text-foreground">
+              required className={fieldClassName}>
               <option value="">Select your country</option>
               {SUPPORTED_SIGNUP_COUNTRIES.map((item) => (
                 <option key={item.code} value={item.code}>{item.label}</option>
