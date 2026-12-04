@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796409540432,
+      "tag": "0000_account_safety_balance",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796409619463,
+      "tag": "0001_legacy_age_correction",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796409633336,
+      "tag": "0002_account_safety_policy_grants",
+      "breakpoints": true
+    }
+  ]
+}

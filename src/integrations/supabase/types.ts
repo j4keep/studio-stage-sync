@@ -14,6 +14,88 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_safety_policies: {
+        Row: {
+          age_band: string
+          age_correction_used_at: string | null
+          continuous_reminder_minutes: number | null
+          created_at: string
+          daily_social_limit_minutes: number | null
+          date_of_birth: string | null
+          dating_allowed: boolean
+          detox_until: string | null
+          dm_permission: string
+          games_daily_limit_minutes: number | null
+          location_permission: string
+          parent_account_id: string | null
+          parent_link_code: string | null
+          parent_link_code_expires_at: string | null
+          profile_privacy: string
+          quiet_hours_enabled: boolean
+          quiet_hours_end: string | null
+          quiet_hours_start: string | null
+          social_minutes_used_today: number
+          social_usage_date: string | null
+          updated_at: string
+          user_id: string
+          youth_mode: boolean
+          youth_welcome_seen_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          age_band?: string
+          age_correction_used_at?: string | null
+          continuous_reminder_minutes?: number | null
+          created_at?: string
+          daily_social_limit_minutes?: number | null
+          date_of_birth?: string | null
+          dating_allowed?: boolean
+          detox_until?: string | null
+          dm_permission?: string
+          games_daily_limit_minutes?: number | null
+          location_permission?: string
+          parent_account_id?: string | null
+          parent_link_code?: string | null
+          parent_link_code_expires_at?: string | null
+          profile_privacy?: string
+          quiet_hours_enabled?: boolean
+          quiet_hours_end?: string | null
+          quiet_hours_start?: string | null
+          social_minutes_used_today?: number
+          social_usage_date?: string | null
+          updated_at?: string
+          user_id: string
+          youth_mode?: boolean
+          youth_welcome_seen_at?: string | null
+        }
+        Update: {
+          age_band?: string
+          age_correction_used_at?: string | null
+          continuous_reminder_minutes?: number | null
+          created_at?: string
+          daily_social_limit_minutes?: number | null
+          date_of_birth?: string | null
+          dating_allowed?: boolean
+          detox_until?: string | null
+          dm_permission?: string
+          games_daily_limit_minutes?: number | null
+          location_permission?: string
+          parent_account_id?: string | null
+          parent_link_code?: string | null
+          parent_link_code_expires_at?: string | null
+          profile_privacy?: string
+          quiet_hours_enabled?: boolean
+          quiet_hours_end?: string | null
+          quiet_hours_start?: string | null
+          social_minutes_used_today?: number
+          social_usage_date?: string | null
+          updated_at?: string
+          user_id?: string
+          youth_mode?: boolean
+          youth_welcome_seen_at?: string | null
+        }
+        Relationships: []
+      }
       admin_content_removals: {
         Row: {
           admin_user_id: string
@@ -6181,6 +6263,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      confirm_legacy_date_of_birth: {
+        Args: { p_country: string; p_dob: string }
+        Returns: undefined
+      }
       create_game: {
         Args: {
           p_game_type: string
@@ -6257,6 +6343,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      get_peer_age_band: { Args: { p_user_id: string }; Returns: string }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
       increment_battle_views: {
         Args: { battle_id: string }
@@ -6316,6 +6403,7 @@ export type Database = {
         Args: { p_circle_id: string; p_user_id?: string }
         Returns: boolean
       }
+      link_parent_to_teen: { Args: { p_code: string }; Returns: string }
       lookup_booking_by_session_code: {
         Args: { _code: string }
         Returns: {
@@ -6475,6 +6563,8 @@ export type Database = {
         Args: { p_content_id: string }
         Returns: boolean
       }
+      yaj_age_band_from_dob: { Args: { dob: string }; Returns: string }
+      yaj_age_from_dob: { Args: { dob: string }; Returns: number }
       yaj_can_view_circle_content: {
         Args: { _content_id: string; _user_id: string }
         Returns: boolean
