@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, BriefcaseBusiness, Search, ShieldCheck, Sparkles, X } from "lucide-react";
-import { LOCAL_HELP_CATEGORIES, TRENDING_SERVICES } from "@/lib/local-help";
+import { FINANCIAL_HELP_CATEGORY_IDS, LOCAL_HELP_CATEGORIES, TRENDING_SERVICES } from "@/lib/local-help";
 import PostGigSheet from "@/components/jobs/PostGigSheet";
 import { LocalHelpCategoryVisual } from "@/components/local-help/LocalHelpCategoryVisual";
 
@@ -192,7 +192,7 @@ export default function LocalHelpHomePage() {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          {cats.map((cat) => (
+          {cats.filter((cat) => !FINANCIAL_HELP_CATEGORY_IDS.has(cat.id)).map((cat) => (
             <button
               key={cat.id}
               type="button"
@@ -210,6 +210,27 @@ export default function LocalHelpHomePage() {
           ))}
         </div>
       </section>
+
+      {cats.some((cat) => FINANCIAL_HELP_CATEGORY_IDS.has(cat.id)) && (
+        <section className="mt-5 px-4">
+          <h2 className="text-base font-black">Financial &amp; Tax Services</h2>
+          <p className="mt-1 text-[11px] text-muted-foreground">Accounting, taxes and credit support from local providers</p>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            {cats.filter((cat) => FINANCIAL_HELP_CATEGORY_IDS.has(cat.id)).map((cat) => (
+              <button key={cat.id} type="button" onClick={() => nav(`/local-help/${cat.id}`)}
+                className="overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition active:scale-[0.98]">
+                <div className="aspect-[5/3] overflow-hidden">
+                  <LocalHelpCategoryVisual categoryId={cat.id} label={cat.label} />
+                </div>
+                <div className="px-3 py-2.5">
+                  <p className="text-[13px] font-black leading-snug">{cat.label}</p>
+                  <p className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">{cat.searchHint}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <PostGigSheet open={postOpen} onClose={() => setPostOpen(false)} onCreated={() => setPostOpen(false)} />
     </div>
