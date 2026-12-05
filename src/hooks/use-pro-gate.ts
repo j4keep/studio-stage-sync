@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { usePersistedState } from "./use-persisted-state";
+import { useMembership } from "./use-membership";
 
 /**
  * When false, all Pro checks pass and subscription UI stays off. Flip to true when billing gates return.
@@ -9,8 +9,8 @@ export const PRO_GATES_ENABLED = false;
 export const useProGate = () => {
   const [showProModal, setShowProModal] = useState(false);
   const [gatedFeature, setGatedFeature] = useState<string | undefined>();
-  const [isProStored, setIsProStored] = usePersistedState<boolean>("wheuat_pro_status", false);
-  const isPro = PRO_GATES_ENABLED ? isProStored : true;
+  const membership = useMembership();
+  const isPro = PRO_GATES_ENABLED ? membership.verified && membership.tier === "pro" : true;
 
   const requirePro = useCallback(
     (featureName: string, onAllowed?: () => void) => {
@@ -31,14 +31,16 @@ export const useProGate = () => {
   }, []);
 
   const activatePro = useCallback(() => {
-    setIsProStored(true);
+    // Payment verification must happen on the server; this only refreshes status.
+    void membership.refresh();
     setShowProModal(false);
     setGatedFeature(undefined);
-  }, [setIsProStored]);
+  }, [membership.refresh]);
 
   const deactivatePro = useCallback(() => {
-    if (PRO_GATES_ENABLED) setIsProStored(false);
-  }, [setIsProStored]);
+    // Cancellation must be confirmed by the billing provider.
+    void membership.refresh();
+  }, [membership.refresh]);
 
   return {
     isPro,
