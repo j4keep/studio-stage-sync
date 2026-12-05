@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Camera, GripVertical, ImagePlus, Loader2, Trash2, Video, X } from "lucide-react";
 import { toast } from "sonner";
@@ -83,6 +83,8 @@ export default function MarketplaceCreatePage() {
 
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
+  const publishLock = useRef(false);
+  const uploadLock = useRef(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   /** Field keys highlighted red when Continue is pressed without required values */
   const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
@@ -220,14 +222,15 @@ export default function MarketplaceCreatePage() {
   const photoLimit = isFiveUnder ? 5 : MAX_PHOTOS;
 
   const onPickFiles = async (files: FileList | null) => {
-    if (!files || !user) return;
+    if (!files || !user || uploadLock.current || publishLock.current) return;
     const remaining = photoLimit - media.length;
     if (remaining <= 0) {
       toast.error(`You can add up to ${photoLimit} photos`);
       return;
     }
-    const list = Array.from(files).slice(0, remaining);
-
+    const list = Array.from(files).filter(file => { if (!file.type.startsWith("image/")) { toast.error("Choose an image file"); return false; } return true; }).slice(0, remaining);
+    uploadLock.current=true;
+    try {
     for (const file of list) {
       const localUrl = URL.createObjectURL(file);
       setMedia((m) => [...m, { url: localUrl, local: true }]);
@@ -245,6 +248,7 @@ export default function MarketplaceCreatePage() {
         setUploadPct(null);
       }
     }
+    } finally {uploadLock.current=false;}
   };
 
   /** Product videos are commercial-length only — 30 seconds, the US TV standard. */
@@ -254,7 +258,11 @@ export default function MarketplaceCreatePage() {
     new Promise<number>((resolve) => {
       const el = document.createElement("video");
       const src = URL.createObjectURL(file);
+      let settled=false;
+      let timeout: number;
       const done = (v: number) => {
+        if(settled)return;settled=true;window.clearTimeout(timeout);
+        el.onloadedmetadata=null;el.onerror=null;el.removeAttribute("src");el.load();
         URL.revokeObjectURL(src);
         resolve(v);
       };
@@ -262,13 +270,14 @@ export default function MarketplaceCreatePage() {
       el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? el.duration : 0);
       el.onerror = () => done(0);
       el.src = src;
-      window.setTimeout(() => done(Number.isFinite(el.duration) ? el.duration : 0), 4000);
+      timeout=window.setTimeout(() => done(Number.isFinite(el.duration) ? el.duration : 0), 4000);
     });
 
   /** One short video is allowed, and it counts as one of the media slots. */
   const onPickVideo = async (files: FileList | null) => {
     const file = files?.[0];
-    if (!file || !user) return;
+    if (!file || !user || uploadLock.current || publishLock.current) return;
+    if (!file.type.startsWith("video/")) return toast.error("Choose a video file");
     if (media.some((m) => m.video || isVideoUrl(m.url))) {
       toast.error("You can add one video per item");
       return;
@@ -281,7 +290,10 @@ export default function MarketplaceCreatePage() {
       toast.error("Keep videos under 60MB");
       return;
     }
+    uploadLock.current=true;
+    try {
     const seconds = await readVideoSeconds(file);
+    if(!Number.isFinite(seconds)||seconds<=0){toast.error("Could not read video duration. Choose another video.");return;}
     if (seconds > MAX_VIDEO_SECONDS + 0.75) {
       toast.error(
         `Keep it commercial length — ${MAX_VIDEO_SECONDS} seconds max (yours is ${Math.round(seconds)}s)`,
@@ -302,6 +314,7 @@ export default function MarketplaceCreatePage() {
     } finally {
       setUploadPct(null);
     }
+    } finally {uploadLock.current=false;}
   };
 
   const moveMedia = (from: number, to: number) => {
@@ -476,8 +489,11 @@ export default function MarketplaceCreatePage() {
 
   const publish = async (asDraft: boolean) => {
     if (!user) return toast.error("Sign in to list");
+    if(publishLock.current)return;
+    if(uploadLock.current || media.some(m=>m.local)) return toast.error("Wait for media uploads to finish");
     const err = asDraft ? null : validate();
     if (err) return toast.error(err);
+    publishLock.current=true;
     setBusy(true);
     try {
       const input = buildInput(asDraft ? "draft" : "active");
@@ -498,6 +514,7 @@ export default function MarketplaceCreatePage() {
         toast.error(msg);
       }
     } finally {
+      publishLock.current=false;
       setBusy(false);
     }
   };
