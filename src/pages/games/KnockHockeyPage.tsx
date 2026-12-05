@@ -45,6 +45,8 @@ export default function KnockHockeyPage() {
   const mySeat: Seat = ((me?.seat ?? 1) === 1 ? 0 : 1) as Seat;
   const oppSeat: Seat = mySeat === 0 ? 1 : 0;
   const finished = run.phase === "over";
+  // Keep existing in-progress shootouts compatible. New solo games use continuous play.
+  const continuous = game?.mode === "solo" && (moveNumber === 0 || game.game_state?.hockeyMode === "continuous");
   const myTurn = !!me && game?.status === "active" && !finished && run.possession === mySeat && (game.mode === "solo" || game.current_turn_user_id === user?.id);
   const computersTurn = !!me && game?.status === "active" && game.mode === "solo" && !finished && run.possession === oppSeat;
 
@@ -110,6 +112,36 @@ export default function KnockHockeyPage() {
       await refresh().catch(() => {});
       submittedRound.current = null;
       setSeated(false);
+    } finally { setSavingRound(false); }
+  };
+
+  const finishMatch = async (scores: [number, number]) => {
+    if (!game || !user || !me || !continuous || finished || game.status !== "active") return;
+    if (!scores.every(n => Number.isInteger(n) && n >= 0 && n <= 7) || Math.max(...scores) !== 7 || scores[0] === scores[1]) return;
+    const key = game.id + ":" + moveNumber;
+    if (submittedRound.current === key) return;
+    submittedRound.current = key;
+    setSavingRound(true);
+    const next: KnockHockeyState = {
+      ...run, scores, goals: scores, phase: "over", winnerSeat: scores[0] > scores[1] ? mySeat : oppSeat,
+      roundNumber: run.roundNumber + 1,
+    };
+    // Solo games normally seat the human first; persist scores in seat order.
+    if (mySeat === 1) { next.scores = [scores[1], scores[0]]; next.goals = [...next.scores]; }
+    try {
+      const { data, error } = await (supabase as any).from("games").update({
+        game_state: { ...game.game_state, hockeyMode: "continuous", knockHockey: next, moveNumber: moveNumber + 1 },
+        current_turn_user_id: user.id,
+      }).eq("id", game.id).eq("status", "active").eq("current_turn_user_id", user.id)
+        .eq("game_state->>moveNumber", String(moveNumber)).select("*").maybeSingle();
+      if (error || !data) throw new Error(error?.message || "Match changed on another device.");
+      setGame(data);
+      await refresh();
+    } catch {
+      submittedRound.current = null;
+      toast({ title: "Could not save match", description: "Please reconnect and try again.", variant: "destructive" });
+      setSeated(false);
+      await refresh().catch(() => {});
     } finally { setSavingRound(false); }
   };
 
@@ -211,17 +243,19 @@ export default function KnockHockeyPage() {
       <div className="relative h-full w-full">
         {seated && !finished && !savingRound && (myTurn || computersTurn) && (
           <KnockHockeyRink
-            key={`${run.possession}-${run.roundNumber}`}
+            key={`${game.id}-${run.possession}-${run.roundNumber}`}
             active
             auto={!myTurn}
-            roundLabel={roundLabel}
+            continuous={continuous}
+            onMatchComplete={scores => void finishMatch(scores)}
+            roundLabel={continuous ? "Live match · first to 7" : roundLabel}
             myScore={run.scores[mySeat]}
             oppScore={run.scores[oppSeat]}
             muted={muted}
             onToggleMute={toggleMute}
             onBack={() => navigate("/games")}
             onQuit={quitGame}
-            howToPlay={HOW_TO_PLAY}
+            howToPlay={continuous ? ["Drag the blue paddle across your half to attack and defend at the same time.", "Score in the red goal and protect your blue goal.", "Each goal is worth one point. First to seven wins."] : HOW_TO_PLAY}
             onComplete={(result) => void finishRound(run.possession, result)}
           />
         )}
@@ -269,7 +303,7 @@ export default function KnockHockeyPage() {
         <GameIntro
           open={!seated && !finished && game.status === "active"}
           title="Knock Hockey"
-          subtitle={game.mode === "solo" ? "Attack and defend — solo vs Computer" : `Attack and defend — you vs ${opponentName}`}
+          subtitle={continuous ? "Live air hockey — first to 7 wins" : game.mode === "solo" ? "Attack and defend — solo vs Computer" : `Timed shootout — you vs ${opponentName}`}
           me={{ name: myName, avatarUrl: myAvatar }}
           them={{ name: oppLabel, avatarUrl: game.mode === "solo" ? null : opponentAvatar, isComputer: game.mode === "solo" }}
           stats={stats}
