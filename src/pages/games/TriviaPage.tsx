@@ -3,10 +3,11 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import GameShell from "@/components/games/GameShell";
 import { useTurnGame } from "@/hooks/use-turn-game";
 import { TRIVIA_BANK, TRIVIA_ROUND, computerAnswer, pickQuestions } from "@/lib/trivia";
-import { bumpStats, createMultiplayerGame, createSoloGame, recordMove, updateGameState } from "@/lib/games";
+import { bumpStats, createMultiplayerGame, createSoloGame, recordMove } from "@/lib/games";
 import { gameRoute } from "@/lib/game-routes";
 import GameLiveDock from "@/components/games/live/GameLiveDock";
 import PendingChallengeGate from "@/components/games/PendingChallengeGate";
@@ -18,6 +19,10 @@ export default function TriviaPage() {
   const { game, setGame, loading, refresh, me, opponent, opponentName, opponentAvatar } = useTurnGame(id, user?.id);
   const [picked, setPicked] = useState<number | null>(null);
   const written = useRef<string | null>(null);
+  const answering = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const activeId = useRef(id);
+  activeId.current = id;
 
   const questions: number[] = game?.game_state?.questions || [];
   const i: number = game?.game_state?.i ?? 0;
@@ -26,66 +31,65 @@ export default function TriviaPage() {
   const mySeat: 0 | 1 = ((me?.seat ?? 1) === 1 ? 0 : 1) as 0 | 1;
   const oppSeat: 0 | 1 = mySeat === 0 ? 1 : 0;
   const finished = questions.length > 0 && i >= questions.length;
-  const myTurn = game?.status === "active" && game.current_turn_user_id === user?.id && !finished;
+  const myTurn = !!me && game?.id === id && game?.status === "active" && game.current_turn_user_id === user?.id && !finished && !(game.game_state?.answered || []).includes(mySeat);
   const question = !finished && questions.length ? TRIVIA_BANK[questions[i]] : null;
   const stage = Math.min(3, Math.floor(i / 4) + 1);
   const stageQuestion = (i % 4) + 1;
   const cpuAccuracy = stage === 1 ? 0.58 : stage === 2 ? 0.68 : 0.76;
 
   useEffect(() => {
-    if (!game || !user || !finished || written.current === game.id) return;
+    if (!game || !user || !me || !finished || saving || game.status !== "active" || written.current === game.id) return;
     written.current = game.id;
-    if (game.status === "completed") return;
     const mine = scores[mySeat] ?? 0;
     const theirs = scores[oppSeat] ?? 0;
     const draw = mine === theirs;
     void (async () => {
-      await updateGameState(game.id, {
-        status: "completed",
-        is_draw: draw,
-        winner_user_id: draw ? null : mine > theirs ? user.id : (opponent?.user_id ?? null),
-        finished_at: new Date().toISOString(),
-      });
-      await bumpStats(user.id, "trivia", draw ? "draw" : mine > theirs ? "win" : "loss", mine);
-      await refresh();
+      try {
+        const now = new Date().toISOString();
+        const {data,error} = await (supabase as any).from("games").update({
+          status:"completed",is_draw:draw,winner_user_id:draw?null:mine>theirs?user.id:opponent?.user_id??null,
+          finished_at:now,is_live:false,live_ended_at:now
+        }).eq("id",game.id).eq("status","active").eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+        if(error)throw error;
+        if(data){if(activeId.current===game.id)setGame(data);await bumpStats(user.id,"trivia",draw?"draw":mine>theirs?"win":"loss",mine);}
+        await refresh();
+      }catch(e:any){toast({title:"Could not save match result",description:e.message,variant:"destructive"});await refresh();}
     })();
-  }, [finished, game?.id, game?.status]);
+  }, [finished,game?.id,game?.status,me?.id,saving]);
 
   const answer = async (option: number) => {
-    if (!game || !user || !myTurn || picked !== null) return;
-    setPicked(option);
-    const correct = question?.a === option;
-    const nextScores = [...scores];
-    if (correct) nextScores[mySeat] = (nextScores[mySeat] ?? 0) + 1;
-
-    let nextI = i;
-    let n = moveNumber + 1;
-    let nextTurn = opponent?.user_id ?? null;
-    await recordMove(game.id, user.id, n, { q: questions[i], option, correct });
-
-    if (game.mode === "solo") {
-      const cpu = computerAnswer(questions[i], cpuAccuracy);
-      if (cpu === TRIVIA_BANK[questions[i]].a) nextScores[oppSeat] = (nextScores[oppSeat] ?? 0) + 1;
-      n += 1;
-      nextI = i + 1;
-      nextTurn = user.id;
-    } else {
-      // Both players answer the same question; advance once the second answer lands.
-      const answered = (game.game_state?.answered as number[]) || [];
-      if (answered.includes(oppSeat)) nextI = i + 1;
+    if(!game||!user||!myTurn||!question||answering.current||!Number.isInteger(option)||option<0||option>=question.options.length)return;
+    answering.current=true;setPicked(option);setSaving(true);
+    const correct=question.a===option;
+    const nextScores=[...scores];
+    if(correct)nextScores[mySeat]=(nextScores[mySeat]??0)+1;
+    let nextI=i,n=moveNumber+1,nextTurn=opponent?.user_id??null;
+    const moves=[{userId:user.id as string|null,n,option,correct}];
+    let answered:number[]=[];
+    if(game.mode==="solo"){
+      const cpu=computerAnswer(questions[i],cpuAccuracy);
+      const cpuCorrect=cpu===question.a;
+      if(cpuCorrect)nextScores[oppSeat]=(nextScores[oppSeat]??0)+1;
+      moves.push({userId:null,n:++n,option:cpu,correct:cpuCorrect});
+      nextI=i+1;nextTurn=user.id;
+    }else{
+      const prior=(game.game_state?.answered as number[])||[];
+      if(prior.includes(oppSeat)) nextI=i+1;
+      else answered=[mySeat];
     }
-
-    setTimeout(async () => {
-      setPicked(null);
-      const state: any = { questions, i: nextI, scores: nextScores, moveNumber: n };
-      if (game.mode !== "solo") {
-        const answered = ((game.game_state?.answered as number[]) || []).includes(oppSeat) ? [] : [mySeat];
-        state.answered = answered;
-      }
-      setGame({ ...game, game_state: state, current_turn_user_id: nextTurn });
-      await updateGameState(game.id, { game_state: state, current_turn_user_id: nextTurn });
+    try {
+      const state={...game.game_state,questions,i:nextI,scores:nextScores,moveNumber:n,answered};
+      // Keep the answer feedback visible before moving to the next question.
+      await new Promise<void>(resolve=>window.setTimeout(resolve,700));
+      if(activeId.current!==game.id)return;
+      const {data,error}=await (supabase as any).from("games").update({game_state:state,current_turn_user_id:nextTurn})
+        .eq("id",game.id).eq("status","active").eq("current_turn_user_id",user.id).eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+      if(error||!data)throw new Error(error?.message||"Question already changed. Please try again.");
+      if(activeId.current===game.id)setGame(data);
+      for(const m of moves){try{await recordMove(game.id,m.userId,m.n,{q:questions[i],option:m.option,correct:m.correct});}catch{/* confirmed state is authoritative */}}
       await refresh();
-    }, 700);
+    }catch(e:any){toast({title:"Could not save answer",description:e.message,variant:"destructive"});await refresh();}
+    finally{answering.current=false;setPicked(null);setSaving(false);}
   };
 
   const newState = () => ({ questions: pickQuestions(TRIVIA_ROUND), i: 0, scores: [0, 0], moveNumber: 0 });
@@ -185,6 +189,8 @@ export default function TriviaPage() {
           </span>
         </div>
 
+        <div className="mt-3 flex items-center justify-between text-xs font-bold text-white/70"><span>Question {Math.min(i+1,questions.length)} of {questions.length}</span><span>{Math.round(Math.min(1,i/Math.max(1,questions.length))*100)}% complete</span></div>
+        <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${Math.min(100,i/Math.max(1,questions.length)*100)}%`}}/></div>
         {question ? (
           <div
             key={i}
@@ -201,6 +207,7 @@ export default function TriviaPage() {
               </p>
             </div>
             <p className="mt-1 text-base font-black leading-snug text-white">{question.q}</p>
+            {picked !== null && <p role="status" className={`mt-2 text-xs font-bold ${picked===question.a?"text-emerald-300":"text-rose-300"}`}>{picked===question.a?"Correct!":"Incorrect — correct answer highlighted"}</p>}
             <div className="mt-3 space-y-2">
               {question.options.map((opt, oi) => {
                 const isPicked = picked === oi;
@@ -210,7 +217,7 @@ export default function TriviaPage() {
                   <button
                     key={opt}
                     type="button"
-                    disabled={!myTurn || picked !== null}
+                    disabled={!myTurn || saving || picked !== null}
                     onClick={() => answer(oi)}
                     className={`w-full rounded-xl border px-3 py-3 text-left text-sm font-bold text-white transition ${
                       reveal && correct
