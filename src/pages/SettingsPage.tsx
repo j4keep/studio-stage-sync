@@ -1,7 +1,7 @@
 import { LANGUAGES } from "@/lib/locale-preferences";
 import { useI18n } from "@/i18n/I18nProvider";
-import { useState, useEffect } from "react";
-import { ArrowLeft, Moon, Sun, Lock, Trash2, LogOut, Info, ChevronRight, ChevronDown, Palette, Crown, XCircle, Coffee, Ban, UserRound, Shield, Sparkles, HelpCircle, Headphones, Briefcase, ShoppingBag, Wrench } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { ArrowLeft, Moon, Sun, Bell, Lock, Trash2, LogOut, Info, ChevronRight, ChevronDown, Palette, Crown, XCircle, Coffee, Ban, UserRound, Shield, Sparkles, HelpCircle, Headphones, Briefcase, ShoppingBag, Wrench } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Switch } from "@/components/ui/switch";
 import ThemePickerSheet from "@/components/ThemePickerSheet";
@@ -54,6 +54,10 @@ const SettingsPage = () => {
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const deleteLock = useRef(false);
+  const [notificationsEnabled,setNotificationsEnabled] = useState(()=>localStorage.getItem("wheuat_notifications")!=="false");
+  const [privacySaving,setPrivacySaving]=useState(false);
+  const privacyLock=useRef(false);
   const deleteConfirmed = deleteConfirmText.trim().toUpperCase() === "DELETE";
   const [happeningBalloons, setHappeningBalloons] = useState(happeningBalloonsEnabled);
   const [happeningCategories, setHappeningCategories] = useState<HappeningKind[]>(getHappeningBalloonCategories);
@@ -84,13 +88,19 @@ const SettingsPage = () => {
     localStorage.setItem("wheuat_private", String(privateProfile || youthLockedPrivate));
   }, [privateProfile, youthLockedPrivate]);
 
-  const onPrivateToggle = (v: boolean) => {
+  const onPrivateToggle = async (v: boolean) => {
+    if(!user || privacyLock.current || !policy)return;
     if (youthLockedPrivate && !v) {
       toast({ title: "Youth accounts stay private", description: "A connected parent can review profile visibility later." });
       return;
     }
-    setPrivateProfile(v);
-    void updatePolicy({ profile_privacy: v ? "private" : "public" });
+    privacyLock.current=true;setPrivacySaving(true);
+    try {
+      const saved=await updatePolicy({profile_privacy:v?"private":"public"});
+      if(!saved || saved.profile_privacy!==(v?"private":"public")) throw new Error("Preference was not confirmed.");
+      setPrivateProfile(v);
+    } catch(e:any){toast({title:"Could not save privacy preference",description:e.message,variant:"destructive"});}
+    finally{privacyLock.current=false;setPrivacySaving(false);}
   };
 
   const onDetoxToggle = (v: boolean) => {
@@ -288,6 +298,12 @@ const SettingsPage = () => {
         </div>
       </Section>
 
+      <Section title="Notifications">
+        <SettingRow icon={<Bell className="w-4 h-4" />} label="In-app notifications" description="Show the notification bell and alerts in YAJ on this device.">
+          <Switch checked={notificationsEnabled} onCheckedChange={enabled=>{setNotificationsEnabled(enabled);localStorage.setItem("wheuat_notifications",String(enabled));window.dispatchEvent(new Event("yaj-notifications-changed"));}} />
+        </SettingRow>
+      </Section>
+
       {/* Privacy & Visibility */}
       <Section title="Privacy & Visibility">
         <SettingRow
@@ -295,7 +311,7 @@ const SettingsPage = () => {
           label="Private Profile"
           description={youthLockedPrivate ? "Required for YAJ Youth accounts" : "Only followers can see your content"}
         >
-          <Switch checked={privateProfile || youthLockedPrivate} onCheckedChange={onPrivateToggle} />
+          <Switch checked={privateProfile || youthLockedPrivate} disabled={privacySaving || !policy || youthLockedPrivate} onCheckedChange={onPrivateToggle} />
         </SettingRow>
         <ActionRow icon={<Ban className="w-4 h-4" />} label="Blocking" onClick={() => navigate("/settings/blocking")} />
         <div className="px-1 pb-2 pt-1">
@@ -364,7 +380,7 @@ const SettingsPage = () => {
       </Dialog>
 
       {/* Delete Account Dialog */}
-      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      <Dialog open={showDeleteDialog} onOpenChange={open=>{if(!deleteLock.current){setShowDeleteDialog(open);if(!open)setDeleteConfirmText("");}}}>
         <DialogContent className="max-w-sm rounded-xl">
           <DialogHeader>
             <DialogTitle>Delete Account?</DialogTitle>
@@ -377,11 +393,12 @@ const SettingsPage = () => {
             className="w-full px-3 py-2.5 rounded-xl bg-card border border-border text-foreground text-sm"
           />
           <DialogFooter className="flex gap-2">
-            <button onClick={() => { setShowDeleteDialog(false); setDeleteConfirmText(""); }} className="flex-1 py-2.5 rounded-xl bg-card border border-border text-foreground text-sm font-semibold">Cancel</button>
+            <button disabled={deletingAccount} onClick={() => { if(deleteLock.current)return;setShowDeleteDialog(false); setDeleteConfirmText(""); }} className="flex-1 py-2.5 rounded-xl bg-card border border-border text-foreground text-sm font-semibold">Cancel</button>
             <button
               disabled={!deleteConfirmed || deletingAccount}
               onClick={async () => {
-                if (deletingAccount || !deleteConfirmed) return;
+                if (deletingAccount || deleteLock.current || !deleteConfirmed) return;
+                deleteLock.current=true;
                 setDeletingAccount(true);
                 try {
                   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -418,6 +435,7 @@ const SettingsPage = () => {
                     variant: "destructive",
                   });
                 } finally {
+                  deleteLock.current=false;
                   setDeletingAccount(false);
                 }
               }}
