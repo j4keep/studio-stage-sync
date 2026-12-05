@@ -1,7 +1,7 @@
 import { LANGUAGES } from "@/lib/locale-preferences";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useState, useEffect, useRef } from "react";
-import { ArrowLeft, Moon, Sun, Bell, Lock, Trash2, LogOut, Info, ChevronRight, ChevronDown, Palette, Crown, XCircle, Coffee, Ban, UserRound, Shield, Sparkles, HelpCircle, Headphones, Briefcase, ShoppingBag, Wrench } from "lucide-react";
+import { ArrowLeft, Moon, Sun, Bell, Lock, Trash2, LogOut, Info, ChevronRight, ChevronDown, Palette, Crown, Coffee, Ban, UserRound, Shield, Sparkles, HelpCircle, Headphones, Briefcase, ShoppingBag, Wrench } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Switch } from "@/components/ui/switch";
 import ThemePickerSheet from "@/components/ThemePickerSheet";
@@ -49,9 +49,8 @@ const SettingsPage = () => {
   const { policy, updatePolicy } = useSafetyBalance();
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showSkinPicker, setShowSkinPicker] = useState(false);
-  const { isPro, showProModal, gatedFeature, requirePro, closeProModal, deactivatePro } = useProGate();
+  const { isPro, showProModal, gatedFeature, requirePro, closeProModal } = useProGate();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
   const deleteLock = useRef(false);
@@ -123,17 +122,14 @@ const SettingsPage = () => {
         <h1 className="text-xl font-display font-bold text-foreground">Settings</h1>
       </div>
 
-      {/* PRO Upgrade Banner */}
-      {!isPro && (
-        <button onClick={() => requirePro("PRO Subscription")} className="w-full mb-5 p-3.5 rounded-xl gradient-primary flex items-center gap-3 glow-primary">
-          <Crown className="w-5 h-5 text-primary-foreground" />
-          <div className="flex-1 text-left">
-            <p className="text-sm font-bold text-primary-foreground">Upgrade to PRO</p>
-            <p className="text-[10px] text-primary-foreground/80">Unlock all features · $10/mo</p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-primary-foreground" />
-        </button>
-      )}
+      <button type="button" onClick={() => navigate("/settings/membership")} className="w-full mb-5 p-3.5 rounded-xl gradient-primary flex items-center gap-3 glow-primary">
+        <Crown className="w-5 h-5 text-primary-foreground" />
+        <div className="flex-1 text-left">
+          <p className="text-sm font-bold text-primary-foreground">YAJ Membership</p>
+          <p className="text-[10px] text-primary-foreground/80">Explore Free, Plus and Pro plans</p>
+        </div>
+        <ChevronRight className="w-4 h-4 text-primary-foreground" />
+      </button>
 
       {user && <Section title="Language & Region">
         <div className="rounded-xl border border-border bg-card p-3">
@@ -347,9 +343,7 @@ const SettingsPage = () => {
 
       {/* Account */}
       <Section title="Account">
-        {isPro && (
-          <ActionRow icon={<XCircle className="w-4 h-4" />} label="Cancel Subscription" onClick={() => setShowCancelDialog(true)} destructive />
-        )}
+        <ActionRow icon={<Crown className="w-4 h-4" />} label="Manage Subscription" onClick={() => navigate("/settings/membership")} />
         <ActionRow icon={<LogOut className="w-4 h-4" />} label="Log Out" onClick={async () => { await signOut(); navigate("/auth"); }} destructive />
         <ActionRow icon={<Trash2 className="w-4 h-4" />} label="Delete Account" onClick={() => setShowDeleteDialog(true)} destructive />
       </Section>
@@ -364,20 +358,6 @@ const SettingsPage = () => {
       <p className="text-center text-[10px] text-muted-foreground mt-6">YAJ v1.0.0</p>
 
       <ProGateModal open={showProModal} onClose={closeProModal} featureName={gatedFeature} />
-
-      {/* Cancel Subscription Dialog */}
-      <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
-        <DialogContent className="max-w-sm rounded-xl">
-          <DialogHeader>
-            <DialogTitle>Cancel PRO Subscription?</DialogTitle>
-            <DialogDescription>You'll lose access to paid PRO tools such as advanced analytics and earnings features at the end of your current access period.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex gap-2">
-            <button onClick={() => setShowCancelDialog(false)} className="flex-1 py-2.5 rounded-xl bg-card border border-border text-foreground text-sm font-semibold">Keep PRO</button>
-            <button onClick={() => { deactivatePro(); setShowCancelDialog(false); toast({ title: "Subscription cancelled" }); }} className="flex-1 py-2.5 rounded-xl bg-destructive text-destructive-foreground text-sm font-semibold">Cancel</button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Delete Account Dialog */}
       <Dialog open={showDeleteDialog} onOpenChange={open=>{if(!deleteLock.current){setShowDeleteDialog(open);if(!open)setDeleteConfirmText("");}}}>
