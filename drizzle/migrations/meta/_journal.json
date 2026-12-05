@@ -36,6 +36,13 @@
       "when": 1796420011832,
       "tag": "0004_translation_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796491825291,
+      "tag": "0005_membership_security_lockdown",
+      "breakpoints": true
     }
   ]
 }
