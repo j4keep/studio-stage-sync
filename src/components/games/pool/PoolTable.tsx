@@ -18,7 +18,7 @@ import {
 } from "@/lib/pool";
 import { poolSfx } from "@/lib/pool-sfx";
 
-const RAIL = 32;
+const RAIL = 28;
 const WORLD_W = TABLE_W + RAIL * 2;
 const WORLD_H = TABLE_H + RAIL * 2;
 const PLAYBACK_STEPS_PER_TICK = 5;
@@ -95,7 +95,7 @@ function BallDot({ id, potted }: { id: number; potted: boolean }) {
   const stripe = isStripe(id);
   return (
     <span
-      className="relative flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-full text-[7.5px] font-black transition-opacity"
+      className="relative flex h-[12px] w-[12px] shrink-0 items-center justify-center rounded-full text-[7.5px] font-black transition-opacity"
       style={{
         background: stripe
           ? `linear-gradient(90deg, ${BALL_COLORS[id]} 30%, #f5f2ea 30% 70%, ${BALL_COLORS[id]} 70%)`
@@ -111,7 +111,7 @@ function BallDot({ id, potted }: { id: number; potted: boolean }) {
   );
 }
 
-/** Stacks the 7 tracked balls in a narrow 2-column grid that grows downward off the table's
+/** Stacks the 7 tracked balls in a single vertical column that grows downward off the table's
  *  edge, instead of a wide row that would otherwise bleed across the felt. */
 function BallTrackerRow({ group, balls, align }: { group: Group | null; balls: Ball[]; align: "left" | "right" }) {
   if (!group) {
@@ -120,7 +120,7 @@ function BallTrackerRow({ group, balls, align }: { group: Group | null; balls: B
   const ids = groupBallIds(group);
   return (
     <div
-      className="grid grid-cols-3 gap-[2px]"
+      className="flex flex-col items-center gap-px"
       style={{ justifyItems: align === "right" ? "end" : "start", justifyContent: align === "right" ? "end" : "start" }}
     >
       {ids.map((id) => (
@@ -153,6 +153,7 @@ function PoolPod({
   badge?: string;
 }) {
   const avatarDim = size === "sm" ? "h-7 w-7" : "h-10 w-10";
+  const initials = name.trim().split(/[\s-]+/).filter(Boolean).slice(0,2).map(part => part[0].toUpperCase()).join("") || "?";
   return (
     <div className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
       <div className="flex w-full min-w-0 flex-col items-center gap-0.5">
@@ -170,18 +171,18 @@ function PoolPod({
               ) : isComputer ? (
                 <Bot className="h-4 w-4 text-primary" />
               ) : (
-                <span className="text-xs font-black text-primary">{name.slice(0, 1).toUpperCase()}</span>
+                <span className="text-xs font-black text-primary">{initials}</span>
               )}
             </div>
           </div>
           {active && <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-[#0c1a12] bg-primary" />}
         </div>
-        <p title={name} className="max-w-full truncate text-[10px] font-black leading-tight text-white">{name}</p>
+        <p title={name} aria-label={name} className="max-w-full truncate text-[10px] font-black leading-tight text-white">{isComputer ? "CPU" : initials}</p>
       </div>
       <BallTrackerRow group={group} balls={balls} align={align} />
       {badge && (
         <span
-          className="rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-wide text-primary-foreground"
+          className="max-w-full rounded-lg px-1 py-0.5 text-[7px] font-black uppercase leading-tight text-primary-foreground"
           style={{ background: "hsl(var(--primary))", boxShadow: "0 0 10px hsl(var(--primary) / 0.7)" }}
         >
           {badge}
@@ -243,7 +244,7 @@ function PowerSlider({
   };
 
   return (
-    <div className="flex h-full flex-col items-center gap-1">
+    <div className="flex h-full min-h-0 flex-col items-center gap-0.5">
       <span className="text-[7px] font-black uppercase tracking-wide text-white/45">Power</span>
       <span
         className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/40"
@@ -478,7 +479,7 @@ export default function PoolTable({
       ctx.restore();
 
       // Cushion nose — the distinct trim band between the wood rail and the felt.
-      const cushionInset = 14;
+      const cushionInset = 12;
       ctx.save();
       roundRect(ctx, RAIL - cushionInset, RAIL - cushionInset, TABLE_W + cushionInset * 2, TABLE_H + cushionInset * 2, 12);
       ctx.clip();
@@ -773,7 +774,7 @@ export default function PoolTable({
       {/* Full-height play surface. The opponent HUD and the power slider used to be two
           independently right-anchored elements that could overlap depending on content
           height — they're now one column, stacked top-to-bottom, so that's impossible. */}
-      <div className="grid h-full min-h-0 w-full grid-cols-[clamp(52px,8vw,76px)_minmax(0,1fr)_clamp(56px,8vw,80px)] items-stretch gap-1">
+      <div className="grid h-full min-h-0 w-full grid-cols-[36px_minmax(0,1fr)_40px] items-stretch gap-1">
         <div className="flex min-w-0 flex-col items-center pt-1"><PoolPod
           name={myName}
           avatarUrl={myAvatar}
@@ -781,7 +782,7 @@ export default function PoolTable({
           balls={balls}
           active={myTurn && !finished}
           size="sm"
-          badge={myTurn && !finished ? (ballInHand ? "Place cue ball" : "Your turn") : undefined}
+          badge={myTurn && !finished ? (ballInHand ? "Place cue" : "Your turn") : undefined}
         /></div>
         <div ref={wrapRef} className="flex min-h-0 min-w-0 h-full items-center justify-center overflow-hidden">
           <canvas ref={canvasRef} className="touch-none" style={{ touchAction: "none" }} />
