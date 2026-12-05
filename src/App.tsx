@@ -35,9 +35,6 @@ import RadioStationsPage from "./pages/RadioStationsPage";
 import LivePodcastLobbyPage from "./pages/podcast/LivePodcastLobbyPage";
 import PodcastRoomPage from "./pages/podcast/PodcastRoomPage";
 import PodcastJoinPage from "./pages/podcast/PodcastJoinPage";
-import StudiosPage from "./pages/StudiosPage";
-import MyStudiosPage from "./pages/MyStudiosPage";
-import MyBookingsPage from "./pages/MyBookingsPage";
 import MyCircleRedirect from "./pages/circle/MyCircleRedirect";
 import CirclePage from "./pages/circle/CirclePage";
 import PersonalCircleGate from "./pages/circle/PersonalCircleGate";
@@ -508,9 +505,6 @@ const ProtectedRoutes = () => {
         <Route path="/live/:sessionId" element={<CircleLiveRoomPage />} />
         <Route path="/circle/u/:userId" element={<PersonalCircleGate />} />
         <Route path="/m/*" element={<Navigate to="/" replace />} />
-        <Route path="/studios" element={<StudiosPage />} />
-        <Route path="/my-studios" element={<MyStudiosPage />} />
-        <Route path="/my-bookings" element={<MyBookingsPage />} />
 
         <Route path="/admin/tickets" element={<AdminCustomerRelationsPage />} />
         <Route path="/admin/customer-relations" element={<AdminCustomerRelationsPage />} />
