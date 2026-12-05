@@ -109,6 +109,8 @@ export default function YajDashPage() {
   const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState<"star" | "hit" | null>(null);
   const [dragOffset, setDragOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const touchId = useRef<number | null>(null);
   const laneRef = useRef(1);
   const scoreRef = useRef(0);
   const streakRef = useRef(0);
@@ -220,7 +222,7 @@ export default function YajDashPage() {
     if(flashTimer.current!==null)window.clearTimeout(flashTimer.current);
     runningRef.current=true;
     distanceRef.current=0;setDistance(0);itemsRef.current=[];
-    laneRef.current=1;touchStartX.current=null;
+    laneRef.current=1;touchStartX.current=null;touchId.current=null;setDragging(false);
     scoreRef.current = 0;
     streakRef.current = 0;
     setScore(0);
@@ -326,35 +328,41 @@ export default function YajDashPage() {
         ref={playfieldRef}
         className="relative h-full w-full touch-none overflow-hidden"
         onTouchStart={(e) => {
+          if (!runningRef.current || touchId.current !== null) return;
+          const touch = e.changedTouches[0];
+          if (!touch) return;
           void yajDashSfx.prime();
-          touchStartX.current = e.touches[0].clientX;
+          touchId.current = touch.identifier;
+          touchStartX.current = touch.clientX;
           dragBaseLane.current = laneRef.current;
+          setDragging(true);
           setDragOffset(0);
         }}
         onTouchMove={(e) => {
           const startX = touchStartX.current;
-          if (startX == null || !running) return;
-          const dx = e.touches[0].clientX - startX;
-          const maxDrag = 78;
-          const atLeftEdge = dragBaseLane.current === 0 && dx < 0;
-          const atRightEdge = dragBaseLane.current === LANES - 1 && dx > 0;
-          const resistance = atLeftEdge || atRightEdge ? 0.22 : 1;
-          setDragOffset(Math.max(-maxDrag, Math.min(maxDrag, dx * resistance)));
+          if (startX === null || !runningRef.current) return;
+          const touch = Array.from(e.touches).find(t => t.identifier === touchId.current);
+          if (!touch) return;
+          const width = playfieldRef.current?.clientWidth || 360;
+          const spacing = width * (laneX(2,86)-laneX(1,86))/100;
+          const delta = (touch.clientX-startX)/Math.max(1,spacing);
+          const base = dragBaseLane.current;
+          setDragOffset(Math.max(-Math.min(1,base),Math.min(Math.min(1,LANES-1-base),delta)));
         }}
         onTouchEnd={(e) => {
+          const touch = Array.from(e.changedTouches).find(t => t.identifier === touchId.current);
+          if (!touch) return;
           const startX = touchStartX.current;
-          touchStartX.current = null;
-          if (startX == null) {
-            setDragOffset(0);
-            return;
-          }
-          const dx = e.changedTouches[0].clientX - startX;
-          setDragOffset(0);
-          if (Math.abs(dx) > 28) move(dx < 0 ? -1 : 1);
+          touchStartX.current = null; touchId.current = null;
+          setDragging(false);
+          const dx = startX === null ? 0 : touch.clientX-startX;
+          const threshold = Math.max(16,Math.min(24,(playfieldRef.current?.clientWidth || 360)*.05));
+          if (Math.abs(dx)>=threshold && runningRef.current) move(dx<0?-1:1);
+          else setDragOffset(0);
         }}
-        onTouchCancel={() => {
-          touchStartX.current = null;
-          setDragOffset(0);
+        onTouchCancel={(e) => {
+          if (!Array.from(e.changedTouches).some(t=>t.identifier===touchId.current)) return;
+          touchStartX.current=null;touchId.current=null;setDragging(false);setDragOffset(0);
         }}
       >
         {/* dusk skyline */}
@@ -470,13 +478,10 @@ export default function YajDashPage() {
           ref={runnerRef}
           className="absolute top-[86%] z-30"
           style={{
-            left: `${laneX(lane,86)}%`,
-            transform: `translate(calc(-50% + ${dragOffset}px), -60%)`,
-            transition:
-              dragOffset !== 0
-                ? "none"
-                : "left 140ms cubic-bezier(0.22, 0.8, 0.2, 1), transform 180ms cubic-bezier(0.22, 0.8, 0.2, 1)",
-            willChange: "left, transform",
+            left: "50%",
+            transform: `translate(-50%, -60%) translateX(${(laneX(lane+dragOffset,86)-50)*(playfieldRef.current?.clientWidth || 360)/100}px)`,
+            transition: dragging ? "none" : "transform 170ms cubic-bezier(0.16, 1, 0.3, 1)",
+            willChange: "transform",
           }}
         >
           <div className="yaj-runner relative">
