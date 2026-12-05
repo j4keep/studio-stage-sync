@@ -59,6 +59,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [selectedGigAddress, setSelectedGigAddress] = useState(false);
   const [saving, setSaving] = useState(false);
+  const submitLock=useRef(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [photos, setPhotos] = useState<GigPhoto[]>([]);
   const [aiTip, setAiTip] = useState<string | null>(null);
@@ -346,6 +347,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
   };
 
   const submit = async () => {
+    if (submitLock.current || saving || analyzing) return;
     if (!user) {
       toast.error("Please sign in first");
       return;
@@ -354,12 +356,16 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
       toast.error("Title and description are required");
       return;
     }
+    const min=form.budget_min.trim()?Number(form.budget_min):null;
+    const max=form.budget_max.trim()?Number(form.budget_max):null;
+    if ([min,max].some(v=>v!==null && (!Number.isFinite(v)||v<0)) || (min!==null && max!==null && min>max)) {toast.error("Enter a valid budget range");return;}
+    submitLock.current=true;
     setSaving(true);
+    try {
     let media: { url: string }[] = [];
     try {
       media = await uploadPhotos();
     } catch (e: any) {
-      setSaving(false);
       toast.error(e?.message || "Photo upload failed");
       return;
     }
@@ -368,8 +374,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
       description: form.description.trim(),
       category: form.category,
       location: form.location.trim() || null,
-      budget_min: form.budget_min ? Number(form.budget_min) : null,
-      budget_max: form.budget_max ? Number(form.budget_max) : null,
+      budget_min: min,
+      budget_max: max,
       urgency: form.urgency,
       preferred_date: form.preferred_date || null,
       preferred_time: form.preferred_time || null,
@@ -379,8 +385,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
 
     let error: { message: string } | null = null;
     if (gigToEdit?.id) {
-      const res = await (supabase as any).from("gig_listings").update(payload).eq("id", gigToEdit.id).eq("poster_id", user.id);
-      error = res.error;
+      const res = await (supabase as any).from("gig_listings").update(payload).eq("id", gigToEdit.id).eq("poster_id", user.id).eq("status","open").select("id").maybeSingle();
+      error = res.error || (!res.data ? {message:"This gig is no longer open or cannot be edited."}:null);
     } else {
       const res = await (supabase as any).from("gig_listings").insert({
         poster_id: user.id,
@@ -394,7 +400,6 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
         .update({ hide_yaj_page_on_gigs: hideYajProfile })
         .eq("user_id", user.id);
     }
-    setSaving(false);
     if (error) {
       toast.error(error.message);
       return;
@@ -403,6 +408,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     resetDraft();
     onCreated?.();
     onClose();
+    } catch(e:any){toast.error(e?.message || "Could not save gig");}
+    finally{submitLock.current=false;setSaving(false);}
   };
 
   return (
@@ -421,7 +428,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
         )}
         <button
           onClick={submit}
-          disabled={saving}
+          disabled={saving || analyzing}
           className="px-4 h-9 rounded-full bg-primary text-primary-foreground text-xs font-bold disabled:opacity-50"
         >
           {saving ? (gigToEdit ? "Saving…" : "Posting…") : gigToEdit ? "Save" : "Publish"}
