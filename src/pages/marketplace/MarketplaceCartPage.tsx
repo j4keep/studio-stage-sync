@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2, MapPin, Minus, Plus, Truck } from "lucide-react";
 import { getDeliveryQuoteAt, milesAwayLabel, type DeliveryQuote } from "@/lib/marketplace-delivery";
@@ -23,6 +23,7 @@ export default function MarketplaceCartPage() {
   const [past, setPast] = useState<MarketplaceCart[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const actionLock=useRef(false);
   const [fulfillment, setFulfillment] = useState<Record<string, "pickup" | "delivery">>({});
   const [note, setNote] = useState<Record<string, string>>({});
   const [quote, setQuote] = useState<Record<string, DeliveryQuote | null>>({});
@@ -49,6 +50,7 @@ export default function MarketplaceCartPage() {
 
   /** Prices every open cart automatically from the saved location — no typing. */
   useEffect(() => {
+    setQuote({});
     if (!locationReady || location.lat == null || location.lng == null || open.length === 0) return;
     let alive = true;
     void Promise.all(
@@ -70,7 +72,10 @@ export default function MarketplaceCartPage() {
 
 
   const change = async (cartId: string, listingId: string, qty: number, stock: number) => {
+    if(actionLock.current)return;
+    if (!Number.isInteger(qty) || qty<0) return;
     if (qty > stock) return toast.error(`Only ${stock} in stock`);
+    actionLock.current=true;
     setBusy(cartId);
     try {
       await setCartItem(listingId, Math.max(0, qty));
@@ -78,11 +83,13 @@ export default function MarketplaceCartPage() {
     } catch (e: any) {
       toast.error(e?.message || "Could not update cart");
     } finally {
+      actionLock.current=false;
       setBusy(null);
     }
   };
 
   const send = async (cart: MarketplaceCart) => {
+    if(actionLock.current)return;
     const mode = fulfillment[cart.id] || "pickup";
     const q = quote[cart.id];
     if (mode === "delivery" && !locationReady) {
@@ -92,6 +99,7 @@ export default function MarketplaceCartPage() {
     if (mode === "delivery" && q?.tooFar) {
       return toast.error(`This seller only delivers up to ${q.maxMiles} miles`);
     }
+    actionLock.current=true;
     setBusy(cart.id);
     try {
       await submitCart(
@@ -107,6 +115,7 @@ export default function MarketplaceCartPage() {
     } catch (e: any) {
       toast.error(e?.message || "Could not send order");
     } finally {
+      actionLock.current=false;
       setBusy(null);
     }
   };
