@@ -48,13 +48,10 @@ const EarningsPage = () => {
     enabled: !!user?.id,
   });
 
-  const bookingData: EarningTransaction[] = [];
-  const bookingsLoading = false;
 
-  const isLoading = salesLoading || bookingsLoading;
+  const isLoading = salesLoading;
   const allTransactions: EarningTransaction[] = [
     ...(salesData || []),
-    ...bookingData,
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const downloadTotal = (salesData || []).reduce((sum, e) => sum + e.amount, 0);
@@ -108,7 +105,7 @@ const EarningsPage = () => {
         <div className="text-center py-10">
           <DollarSign className="w-10 h-10 text-muted-foreground/30 mx-auto mb-2" />
           <p className="text-sm text-muted-foreground">No earnings yet</p>
-          <p className="text-[10px] text-muted-foreground mt-1">Your income from sales, bookings, and tips will appear here</p>
+          <p className="text-[10px] text-muted-foreground mt-1">Your income from sales and tips will appear here</p>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
