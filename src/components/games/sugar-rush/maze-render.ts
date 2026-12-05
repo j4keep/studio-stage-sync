@@ -94,6 +94,7 @@ function star(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, r2
 
 export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeState, cam: Camera, w: number, h: number) {
   const map = st.map;
+  const palette = st.stage === 2 ? {floor:["#c6a282","#d9b397"], plaza:"#d5a36e", wall:["#56321d","#9b633d","#d59a64","#ffe3b3"]} : st.stage === 3 ? {floor:["#a9a1cd","#bbb4df"],plaza:"#8e87b8",wall:["#443468","#7959a7","#b09bdc","#f0e4ff"]} : {floor:["#edb9b5","#f2c4bc"],plaza:"#bb86b9",wall:["#8f345c","#e4779d","#ffd4df","#fff4ed"]};
   const CELL = map.cellSize;
   g.save();
   g.clearRect(0, 0, w, h);
@@ -128,7 +129,7 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
       const y = toScreenY(r * CELL);
       const s = CELL * cam.scale;
       const checker = (c + r) % 2 === 0;
-      g.fillStyle = inPlaza(c, r) ? "#bb86b9" : checker ? "#f2c4bc" : "#edb9b5";
+      g.fillStyle = inPlaza(c, r) ? palette.plaza : palette.floor[checker ? 1 : 0];
       g.fillRect(x, y, s + 1, s + 1);
       g.fillStyle = "rgba(255,255,255,.18)";
       g.fillRect(x+2,y+2,s-3,Math.max(1,s*.035));
@@ -182,10 +183,10 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
       g.moveTo(x1,y1+offset);g.lineTo(x2,y2+offset);g.stroke();
     };
     stroke("rgba(76,30,61,.25)",wallT*1.25,wallT*.55);
-    stroke("#8f345c",wallT,wallT*.18);
-    stroke("#e4779d",wallT*.90,-wallT*.12);
-    stroke("#ffd4df",wallT*.58,-wallT*.20);
-    stroke("#fff4ed",wallT*.16,-wallT*.39);
+    stroke(palette.wall[0],wallT,wallT*.18);
+    stroke(palette.wall[1],wallT*.90,-wallT*.12);
+    stroke(palette.wall[2],wallT*.58,-wallT*.20);
+    stroke(palette.wall[3],wallT*.16,-wallT*.39);
   };
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
@@ -376,16 +377,11 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
     g.fillStyle="#182c49";g.font=`bold ${Math.max(10,rr*1.05)}px system-ui`;g.textAlign="center";g.textBaseline="middle";g.fillText(({speed:"↗",shield:"◆",magnet:"U",freeze:"❄"} as Record<string,string>)[pu.kind]||"+",cx,cy);g.textBaseline="alphabetic";
   }
 
-  // ── Sugar Rush Mode screen glow ───────────────────────────────────────────
+  // Lightweight edge accent instead of a full-screen animated radial blend.
   if (st.rushActive) {
-    g.save();
-    g.globalCompositeOperation = "screen";
-    const glow = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
-    glow.addColorStop(0, "rgba(255, 210, 90, .22)");
-    glow.addColorStop(1, "rgba(255, 210, 90, 0)");
-    g.fillStyle = glow;
-    g.fillRect(0, 0, w, h);
-    g.restore();
+    g.strokeStyle = "rgba(255,215,90,.65)";
+    g.lineWidth = 3;
+    g.strokeRect(2,2,Math.max(0,w-4),Math.max(0,h-4));
   }
 
   g.restore();
