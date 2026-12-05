@@ -449,6 +449,9 @@ const AskYajPage = () => {
     let cameraPreviewUrl: string | undefined;
     let attachmentName: string | undefined;
     let attachmentKind: "image" | "file" | undefined;
+    const sentDocument = !audioFile && attachedFile
+      ? { name: attachedFile.name, text: attachedFile.text, truncated: attachedFile.truncated }
+      : null;
 
     if (audioFile) {
       const format = audioFormatFromMime(audioFile.type);
@@ -524,7 +527,13 @@ const AskYajPage = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({ messages: toApiMessages(allMessages) }),
+        // A document travels in its own field so the server can count it as a document analysis.
+        body: JSON.stringify(sentDocument && Array.isArray(userContent)
+          ? {
+              messages: toApiMessages([...allMessages.slice(0, -1), { ...userMsg, content: userContent.slice(0, 1) }]),
+              document: sentDocument,
+            }
+          : { messages: toApiMessages(allMessages) }),
       });
 
       if (!resp.ok) {

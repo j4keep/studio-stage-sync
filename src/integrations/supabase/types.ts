@@ -223,6 +223,53 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_voice_limits: {
+        Row: {
+          max_seconds: number
+          tier: string
+        }
+        ComputedFields: never
+        Insert: {
+          max_seconds: number
+          tier: string
+        }
+        Update: {
+          max_seconds?: number
+          tier?: string
+        }
+        Relationships: []
+      }
+      ai_voice_usage: {
+        Row: {
+          actual_seconds: number | null
+          created_at: string
+          id: string
+          reserved_seconds: number
+          settled_at: string | null
+          source: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_seconds?: number | null
+          created_at?: string
+          id?: string
+          reserved_seconds: number
+          settled_at?: string | null
+          source: string
+          user_id: string
+        }
+        Update: {
+          actual_seconds?: number | null
+          created_at?: string
+          id?: string
+          reserved_seconds?: number
+          settled_at?: string | null
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       battle_comments: {
         Row: {
           battle_id: string
@@ -6769,6 +6816,10 @@ export type Database = {
         Args: { p_feature: string; p_user_id: string }
         Returns: Json
       }
+      reserve_ai_voice_seconds: {
+        Args: { p_seconds: number; p_source: string; p_user_id: string }
+        Returns: Json
+      }
       reserve_storage_bytes: {
         Args: {
           p_bytes: number
@@ -6777,6 +6828,10 @@ export type Database = {
           p_user_id: string
         }
         Returns: Json
+      }
+      settle_ai_voice_seconds: {
+        Args: { p_actual_seconds: number; p_reservation_id: string }
+        Returns: boolean
       }
       submit_deal_for_review: {
         Args: { p_deal_id: string }

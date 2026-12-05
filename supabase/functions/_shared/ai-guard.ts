@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 /** Endpoints that may opt in to quota enforcement. Any other feature stays log-only whatever the environment says. */
-const QUOTA_FEATURES = new Set(["ask-yaj", "yaj-image", "yaj-jobs-ai"]);
+const QUOTA_FEATURES = new Set(["ask-yaj", "yaj-image", "yaj-jobs-ai", "yaj-document"]);
 /** Server-side opt-in: comma-separated feature names, e.g. "ask-yaj,yaj-image". Unset means log-only everywhere. */
 export const QUOTA_ENV = "AI_QUOTA_ENFORCE_FEATURES";
 
@@ -94,4 +94,27 @@ export async function requireAiUser(
   if (!userId) return deny(401, { error: "Please sign in to use this feature.", code: "sign_in_required" }, corsHeaders);
   const refused = await reserveQuota(userId, feature, corsHeaders);
   return refused ?? { userId };
+}
+
+/**
+ * A second allowance on a request that already passed requireAiUser, for a feature decided from the request itself
+ * (a document sent to ask-yaj). Log-only by default; when the feature is opted in it needs a verified account and a reservation.
+ */
+export async function requireAiFeature(
+  userId: string | null,
+  feature: string,
+  corsHeaders: Record<string, string>,
+): Promise<Response | null> {
+  if (!quotaEnforced(feature)) {
+    try {
+      const url = Deno.env.get("SUPABASE_URL");
+      const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (url && svc && userId) await createClient(url, svc).from("ai_usage_events").insert({ user_id: userId, feature });
+    } catch (e) {
+      console.error("usage log failed", e);
+    }
+    return null;
+  }
+  if (!userId) return deny(401, { error: "Please sign in to use this feature.", code: "sign_in_required" }, corsHeaders);
+  return reserveQuota(userId, feature, corsHeaders);
 }

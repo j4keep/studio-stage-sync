@@ -1,4 +1,5 @@
 import { requireAiUser } from "../_shared/ai-guard.ts";
+import { holdVoice, settleVoice, voiceEnforced, wavSeconds } from "../_shared/voice-allowance.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -13,6 +14,7 @@ serve(async (req) => {
   const guard = await requireAiUser(req, "yaj-transcribe", corsHeaders);
   if (guard instanceof Response) return guard;
 
+  let holdId: string | null = null;
   try {
     const { audio } = await req.json();
     if (!audio || typeof audio !== "string") {
@@ -41,6 +43,21 @@ serve(async (req) => {
       });
     }
 
+    // Voice allowance (opt-in): the length is measured from the uploaded bytes, never from what the caller says.
+    let seconds = 0;
+    if (voiceEnforced()) {
+      seconds = (mime.includes("wav") ? wavSeconds(bytes) : null) ?? 0;
+      if (!seconds) {
+        return new Response(JSON.stringify({ error: "Unsupported audio payload.", code: "audio_unmeasurable" }), {
+          status: 415,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const hold = await holdVoice(guard.userId, "transcribe", seconds, corsHeaders);
+      if (hold instanceof Response) return hold;
+      holdId = hold.id;
+    }
+
     const ext =
       mime.includes("wav") ? "wav" :
       mime.includes("mpeg") || mime.includes("mp3") ? "mp3" :
@@ -57,6 +74,7 @@ serve(async (req) => {
       body: form,
     });
 
+    if (holdId) { await settleVoice(holdId, resp.ok ? seconds : 0); holdId = null; }
     if (!resp.ok) {
       const detail = await resp.text().catch(() => "");
       console.error("stt error:", resp.status, detail);
@@ -71,6 +89,7 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
+    if (holdId) await settleVoice(holdId, 0);
     console.error("yaj-transcribe error:", e);
     return new Response(JSON.stringify({ error: "Transcription failed. Please try again." }), {
       status: 500,

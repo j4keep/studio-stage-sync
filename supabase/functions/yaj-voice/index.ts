@@ -1,4 +1,5 @@
 import { requireAiUser } from "../_shared/ai-guard.ts";
+import { holdVoice, mp3Seconds, settleVoice, speechBoundSeconds, voiceEnforced } from "../_shared/voice-allowance.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -13,6 +14,7 @@ serve(async (req) => {
   const guard = await requireAiUser(req, "yaj-voice", corsHeaders);
   if (guard instanceof Response) return guard;
 
+  let holdId: string | null = null;
   try {
     const { text, voice } = await req.json();
     if (!text || typeof text !== "string" || !text.trim()) {
@@ -34,6 +36,14 @@ serve(async (req) => {
       .replace(/\bYaj Buddy\b/gi, "Yaj")
       .slice(0, 4000);
 
+    // Voice allowance (opt-in): hold an upper bound for this text now, then settle to the length of the audio produced.
+    const bound = speechBoundSeconds(spoken.length);
+    if (voiceEnforced()) {
+      const hold = await holdVoice(guard.userId, "speech", bound, corsHeaders);
+      if (hold instanceof Response) return hold;
+      holdId = hold.id;
+    }
+
     const resp = await fetch("https://ai.gateway.lovable.dev/v1/audio/speech", {
       method: "POST",
       headers: {
@@ -50,6 +60,7 @@ serve(async (req) => {
       }),
     });
 
+    if (!resp.ok && holdId) { await settleVoice(holdId, 0); holdId = null; }
     if (!resp.ok) {
       const detail = await resp.text().catch(() => "");
       console.error("tts error:", resp.status, detail);
@@ -66,6 +77,7 @@ serve(async (req) => {
     }
 
     const buf = new Uint8Array(await resp.arrayBuffer());
+    if (holdId) { await settleVoice(holdId, mp3Seconds(buf) ?? bound); holdId = null; }
     let binary = "";
     const chunk = 0x8000;
     for (let i = 0; i < buf.length; i += chunk) {
@@ -77,6 +89,7 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
+    if (holdId) await settleVoice(holdId, 0);
     console.error("yaj-voice error:", e);
     return new Response(JSON.stringify({ error: "Voice failed. Please try again." }), {
       status: 500,

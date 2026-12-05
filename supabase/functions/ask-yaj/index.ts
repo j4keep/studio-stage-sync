@@ -1,4 +1,6 @@
-import { requireAiUser } from "../_shared/ai-guard.ts";
+import { requireAiFeature, requireAiUser } from "../_shared/ai-guard.ts";
+import { holdVoice, settleVoice, voiceEnforced, wavSeconds } from "../_shared/voice-allowance.ts";
+import { attachDocument, audioParts, decodeBase64, hasFilePart, hasUnmeteredMedia, readDocument, readMessages } from "./inputs.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -68,11 +70,48 @@ Use markdown when it genuinely improves clarity. Keep voice replies brief unless
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const bad = (status: number, error: string, code: string) =>
+    new Response(JSON.stringify({ error, code }), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+  // Everything is checked before any allowance is touched, so a malformed request costs nothing.
+  const body = await req.json().catch(() => null);
+  let messages = readMessages(body);
+  if (!messages) return bad(400, "Invalid request.", "invalid_request");
+  const doc = readDocument(body);
+  if (doc && "error" in doc) return bad(400, doc.error, "invalid_document");
+  if (doc) {
+    const withDoc = attachDocument(messages, doc);
+    if (!withDoc) return bad(400, "A document must come with a question.", "invalid_document");
+    messages = withDoc;
+  }
+  const isDocument = !!doc || hasFilePart(messages);
+
+  // Voice allowance (opt-in): clips must be uncompressed WAV so their length can be measured from the bytes.
+  let audioSeconds = 0;
+  if (voiceEnforced()) {
+    if (hasUnmeteredMedia(messages)) return bad(400, "Attach audio as an audio clip.", "audio_unmeasurable");
+    for (const clip of audioParts(messages)) {
+      const bytes = clip.format === "wav" ? decodeBase64(clip.data) : null;
+      const seconds = bytes ? wavSeconds(bytes) : null;
+      if (!seconds) return bad(415, "Only WAV audio clips can be analyzed right now.", "audio_unmeasurable");
+      audioSeconds += seconds;
+    }
+  }
+
   const guard = await requireAiUser(req, "ask-yaj", corsHeaders);
   if (guard instanceof Response) return guard;
+  if (isDocument) {
+    const refused = await requireAiFeature(guard.userId, "yaj-document", corsHeaders);
+    if (refused) return refused;
+  }
+  let holdId: string | null = null;
+  if (audioSeconds > 0) {
+    const hold = await holdVoice(guard.userId, "chat-audio", audioSeconds, corsHeaders);
+    if (hold instanceof Response) return hold;
+    holdId = hold.id;
+  }
 
   try {
-    const { messages } = await req.json();
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
@@ -89,6 +128,7 @@ serve(async (req) => {
       }),
     });
 
+    if (holdId) { await settleVoice(holdId, response.ok ? audioSeconds : 0); holdId = null; }
     if (!response.ok) {
       if (response.status === 429) {
         return new Response(JSON.stringify({ error: "YAJ is getting a lot of questions right now. Try again in a moment." }), {
@@ -111,6 +151,7 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
+    if (holdId) await settleVoice(holdId, 0);
     console.error("ask-yaj error:", e);
     return new Response(JSON.stringify({ error: "YAJ is having trouble right now. Please try again." }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -17,7 +17,7 @@ function stub(result: unknown, status = 200) {
   return { fn, calls };
 }
 
-Deno.test("enforcement is off by default and only the three endpoints can opt in", () => {
+Deno.test("enforcement is off by default and only allowlisted features can opt in", () => {
   for (const f of ["ask-yaj", "yaj-image", "yaj-jobs-ai", "yaj-voice"]) {
     assertEquals(quotaEnforced(f, undefined), false);
     assertEquals(quotaEnforced(f, ""), false);
