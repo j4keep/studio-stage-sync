@@ -3,6 +3,7 @@ import { ArrowLeft, Heart, LogOut, Pause, Volume2, VolumeX } from "lucide-react"
 import GameMenu from "@/components/games/GameMenu";
 import { confirmQuitGame } from "@/components/games/QuitGameButton";
 import { MAX_HEARTS, SugarRushMazeState, playerWorldPos, cavityWorldPos, RUSH_DURATION } from "@/lib/sugar-rush-maze";
+import { SUGAR_STAGES } from "@/lib/sugar-rush-map";
 import "./sugar-rush.css";
 
 type Props = {
@@ -45,7 +46,7 @@ export default function SugarRushHud({ st, best, muted, onToggleMute, onPause, o
     lastProgressRef.current = st.objectiveProgress;
     lastUnlockedRef.current = st.exitUnlocked;
     return () => { if (timer) window.clearTimeout(timer); };
-  }, [st.exitUnlocked, st.objectiveLabel, st.objectiveProgress, st.objectiveTarget]);
+  }, [st.exitUnlocked, st.objectiveLabel, st.objectiveProgress, st.objectiveTarget, st.stage]);
 
   const player = playerWorldPos(st);
   const enemy = cavityWorldPos(st);
@@ -80,7 +81,7 @@ export default function SugarRushHud({ st, best, muted, onToggleMute, onPause, o
         </div>
 
         <div className="absolute left-1/2 top-[max(.5rem,env(safe-area-inset-top))] hidden -translate-x-1/2 rounded-xl border border-white/15 bg-[#251733]/90 px-3 py-1.5 text-center landscape:block">
-          <p className="text-[10px] font-black tracking-wide text-white">CANDY CITY</p>
+          <p className="text-[10px] font-black tracking-wide text-white">STAGE {st.stage} · {SUGAR_STAGES[st.stage-1]?.toUpperCase()}</p>
           <p className="text-[9px] font-bold text-amber-200">{st.exitUnlocked ? "Reach the exit" : `Frosting gems ${st.objectiveProgress}/${st.objectiveTarget}`}</p>
         </div>
         <div className="flex items-center gap-1.5">
