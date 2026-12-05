@@ -16,6 +16,7 @@ const DEAD = 14;
 export default function SugarRushControls({ input }: Props) {
   const origin = useRef<{ x: number; y: number } | null>(null);
   const pressed = useRef<Dir[]>([]);
+  const pointer = useRef<number | null>(null);
 
   useEffect(() => {
     const map: Record<string, Dir> = {
@@ -45,9 +46,13 @@ export default function SugarRushControls({ input }: Props) {
       pressed.current = pressed.current.filter((x) => x !== d);
       input.current.desired = pressed.current[0] ?? null;
     };
+    const clear = () => { pressed.current = []; origin.current = null; pointer.current = null; input.current.desired = null; };
+    window.addEventListener("blur", clear);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => {
+      clear();
+      window.removeEventListener("blur", clear);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
@@ -68,18 +73,27 @@ export default function SugarRushControls({ input }: Props) {
     <div
       className="absolute inset-0 z-10 touch-none select-none"
       onPointerDown={(e) => {
-        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        if (pointer.current !== null || (e.pointerType === "mouse" && e.button !== 0)) return;
+        pointer.current = e.pointerId;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
         origin.current = { x: e.clientX, y: e.clientY };
       }}
       onPointerMove={(e) => {
-        if (!origin.current) return;
+        if (!origin.current || pointer.current !== e.pointerId) return;
         fromDrag(e.clientX, e.clientY);
       }}
-      onPointerUp={() => {
-        origin.current = null;
+      onPointerUp={(e) => {
+        if (pointer.current !== e.pointerId) return;
+        fromDrag(e.clientX, e.clientY);
+        origin.current = null; pointer.current = null;
       }}
-      onPointerCancel={() => {
-        origin.current = null;
+      onPointerCancel={(e) => {
+        if (pointer.current !== e.pointerId) return;
+        origin.current = null; pointer.current = null; input.current.desired = null;
+      }}
+      onLostPointerCapture={(e) => {
+        if (pointer.current !== e.pointerId) return;
+        origin.current = null; pointer.current = null; input.current.desired = null;
       }}
       onContextMenu={(e) => e.preventDefault()}
       aria-label="Swipe to move through Candy City"
