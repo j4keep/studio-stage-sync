@@ -34,7 +34,7 @@ const NotificationBell = () => {
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
-      const rows = data || [];
+      const rows = (data || []).filter((n: any) => !["booking", "studio", "session_verify"].includes(n.reference_type) && !["booking", "studio_booking", "session_verify"].includes(n.type));
       if (showJobNotifs) return rows;
       return rows.filter((n: any) => !isJobNotification(n));
     },
@@ -100,11 +100,8 @@ const NotificationBell = () => {
     }
     else if (notification.reference_type === "purchase") navigate("/earnings");
     else if (notification.reference_type === "post") navigate("/feed");
-    else if (notification.reference_type === "booking") navigate("/my-bookings");
     else if (notification.reference_type === "ticket") navigate("/help");
     else if (notification.reference_type === "follow") navigate(`/artist/${notification.reference_id}`);
-    else if (notification.reference_type === "studio") navigate("/my-studios");
-    else if (notification.reference_type === "session_verify") navigate("/bookings");
     else if (notification.reference_type === "rating" || notification.type === "rating") navigate("/profile");
     else if (notification.reference_type === "gig" || notification.type === "gig") {
       if (notification.reference_id) navigate(`/gigs/${notification.reference_id}`);
