@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, ImagePlus, Loader2, Sparkles, WandSparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -51,6 +51,7 @@ export default function BookUploadPage() {
   const [coverKey, setCoverKey] = useState<string | null>(null);
   const [generatingCover, setGeneratingCover] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const publishLock=useRef(false);
   const [loadingEdit, setLoadingEdit] = useState(Boolean(editId));
   const [artDirection, setArtDirection] = useState("");
   const [illustratedPages, setIllustratedPages] = useState<BookPage[]>([]);
@@ -296,6 +297,7 @@ export default function BookUploadPage() {
   };
 
   const publish = async () => {
+    if(publishLock.current || publishing || generatingCover || generatingIllustrations || generatingPageIndex !== null || loadingEdit)return;
     if (!user) {
       toast.error("Sign in to publish a book");
       return;
@@ -312,11 +314,12 @@ export default function BookUploadPage() {
       toast.error("Create an illustration for every Kids page before publishing");
       return;
     }
-    if (listingType === "sale" && !(Number(price) > 0)) {
+    if (listingType === "sale" && (!Number.isFinite(Number(price)) || !(Number(price) > 0))) {
       toast.error("Enter a valid sale price");
       return;
     }
 
+    publishLock.current=true;
     setPublishing(true);
     try {
       const saveDraft = {
@@ -339,6 +342,7 @@ export default function BookUploadPage() {
     } catch (error: any) {
       toast.error(error?.message || "Could not publish your book");
     } finally {
+      publishLock.current=false;
       setPublishing(false);
     }
   };
