@@ -77,9 +77,9 @@ async function fetchPolicy(userId: string): Promise<AccountSafetyPolicy | null> 
 
   if (error) {
     console.warn("[safety] fetchPolicy", error.message);
-    return readLocalPolicy(userId);
+    throw error;
   }
-  if (!data) return readLocalPolicy(userId);
+  if (!data) return null;
   const normalized = normalizePolicyRow(data as unknown as Record<string, unknown>, userId);
   writeLocalPolicy(normalized);
   return normalized;
@@ -96,13 +96,10 @@ async function upsertPolicy(policy: Partial<AccountSafetyPolicy> & { user_id: st
     .maybeSingle();
 
   if (error) {
-    console.warn("[safety] upsertPolicy falling back to local", error.message);
-    writeLocalPolicy(merged);
-    return merged;
+    throw error;
   }
-  const normalized = data
-    ? normalizePolicyRow(data as unknown as Record<string, unknown>, policy.user_id)
-    : merged;
+  if(!data)throw new Error("Safety settings could not be confirmed by the server");
+  const normalized = normalizePolicyRow(data as unknown as Record<string, unknown>, policy.user_id);
   writeLocalPolicy(normalized);
   return normalized;
 }
@@ -243,16 +240,19 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
 
   const updateTeenPolicy = useCallback(
     async (teenUserId: string, patch: Partial<AccountSafetyPolicy>) => {
+      if(!user || !policy || policy.age_band!=="adult")throw new Error("An adult parent account is required");
       const { data, error: upError } = await supabase
         .from("account_safety_policies" as any)
         .update(patch as any)
         .eq("user_id", teenUserId)
+        .eq("parent_account_id",user.id).eq("age_band","teen")
         .select("*")
         .maybeSingle();
       if (upError) throw upError;
-      return data ? normalizePolicyRow(data as unknown as Record<string, unknown>, teenUserId) : null;
+      if(!data)throw new Error("Linked teen settings could not be updated");
+      return normalizePolicyRow(data as unknown as Record<string, unknown>, teenUserId);
     },
-    [],
+    [user,policy?.age_band],
   );
 
   const extendTeenSocialTime = useCallback(
@@ -266,7 +266,7 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
       const teen = normalizePolicyRow(row as unknown as Record<string, unknown>, teenUserId);
       const today = localDateString();
       const used = teen.social_usage_date === today ? teen.social_minutes_used_today : 0;
-      const limit = teen.daily_social_limit_minutes ?? 90;
+      const limit = teen.daily_social_limit_minutes ?? 120;
       return updateTeenPolicy(teenUserId, {
         daily_social_limit_minutes: limit + extraMinutes,
         social_minutes_used_today: used,
