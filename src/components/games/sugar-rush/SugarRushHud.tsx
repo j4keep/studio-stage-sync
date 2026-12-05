@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Heart, LogOut, Pause, Volume2, VolumeX } from "lucide-react";
 import GameMenu from "@/components/games/GameMenu";
 import { confirmQuitGame } from "@/components/games/QuitGameButton";
-import { MAX_HEARTS, SugarRushMazeState } from "@/lib/sugar-rush-maze";
+import { MAX_HEARTS, SugarRushMazeState, playerWorldPos, cavityWorldPos, RUSH_DURATION } from "@/lib/sugar-rush-maze";
 import "./sugar-rush.css";
 
 type Props = {
@@ -47,6 +47,11 @@ export default function SugarRushHud({ st, best, muted, onToggleMute, onPause, o
     return () => { if (timer) window.clearTimeout(timer); };
   }, [st.exitUnlocked, st.objectiveLabel, st.objectiveProgress, st.objectiveTarget]);
 
+  const player = playerWorldPos(st);
+  const enemy = cavityWorldPos(st);
+  const size = st.map.cellSize;
+  const meter = Math.max(0,Math.min(100,st.rushActive ? st.rushTimeLeft / RUSH_DURATION * 100 : st.sugarMeter));
+  const [mapOpen,setMapOpen] = useState(false);
   return (
     <>
       {/* Only tiny corner controls remain persistent. Nothing stretches across the maze. */}
@@ -74,6 +79,10 @@ export default function SugarRushHud({ st, best, muted, onToggleMute, onPause, o
           </div>
         </div>
 
+        <div className="absolute left-1/2 top-[max(.5rem,env(safe-area-inset-top))] hidden -translate-x-1/2 rounded-xl border border-white/15 bg-[#251733]/90 px-3 py-1.5 text-center landscape:block">
+          <p className="text-[10px] font-black tracking-wide text-white">CANDY CITY</p>
+          <p className="text-[9px] font-bold text-amber-200">{st.exitUnlocked ? "Reach the exit" : `Frosting gems ${st.objectiveProgress}/${st.objectiveTarget}`}</p>
+        </div>
         <div className="flex items-center gap-1.5">
           <div className="rounded-full border border-white/15 bg-[#130b24]/72 px-2.5 py-1.5 text-right shadow-lg backdrop-blur-sm">
             <p className="text-[11px] font-black tabular-nums text-white">{st.score.toLocaleString()}</p>
@@ -81,10 +90,21 @@ export default function SugarRushHud({ st, best, muted, onToggleMute, onPause, o
           </div>
           <div className={`rounded-full border px-2.5 py-1.5 text-[9px] font-black uppercase tracking-wide shadow-lg backdrop-blur-sm ${st.rushActive ? "border-yellow-300/50 bg-yellow-400/25 text-yellow-100" : "border-pink-300/20 bg-[#130b24]/72 text-pink-100"}`}>
             {st.rushActive ? `Rush ${Math.ceil(st.rushTimeLeft)}s` : `Sugar ${Math.round(st.sugarMeter)}%`}
+            <div className="mt-1 h-1.5 w-14 overflow-hidden rounded-full bg-black/40"><div className="h-full rounded-full bg-gradient-to-r from-pink-500 via-violet-400 to-cyan-300" style={{width:`${meter}%`}}/></div>
           </div>
         </div>
       </div>
 
+      <div className="absolute bottom-[max(.5rem,env(safe-area-inset-bottom))] right-[max(.5rem,env(safe-area-inset-right))] z-20 flex flex-col items-end gap-1">
+        {mapOpen && <div className="rounded-xl border border-white/20 bg-[#211135]/95 p-2 shadow-xl"><svg role="img" aria-label="Maze map: blue player, red enemy, green exit" viewBox={`0 0 ${st.map.cols*10} ${st.map.rows*10}`} className="h-[min(27dvh,140px)] w-auto max-w-[140px]">
+          <rect width={st.map.cols*10} height={st.map.rows*10} fill="#462853" rx="2"/>
+          {st.map.cells.map((cell,i)=>{const x=(i%st.map.cols)*10,y=Math.floor(i/st.map.cols)*10;return <path key={i} d={`${!cell.open.n?`M${x} ${y}h10`:""} ${!cell.open.w?`M${x} ${y}v10`:""} ${!cell.open.s?`M${x} ${y+10}h10`:""} ${!cell.open.e?`M${x+10} ${y}v10`:""}`} stroke="#e9b5d3" strokeWidth=".7" fill="none"/>;})}
+          <rect x={st.map.exit.c*10+2} y={st.map.exit.r*10+2} width="6" height="6" rx="1" fill={st.exitUnlocked?"#55f0a0":"#b5adbd"}/>
+          {st.map.collectibles.filter(c=>c.kind==="frostingGem"&&!st.taken[c.id]).map(c=><rect key={c.id} x={c.c*10+3} y={c.r*10+3} width="4" height="4" fill="#fbe27d"/>)}
+          <circle cx={enemy.x/size*10} cy={enemy.y/size*10} r="2.5" fill="#ff5475"/><circle cx={player.x/size*10} cy={player.y/size*10} r="3" fill="#36dfff" stroke="white" strokeWidth=".7"/>
+        </svg><p className="mt-1 text-[8px] text-white/80">Blue: you · Gold: gems · Exit: square</p></div>}
+        <button type="button" onClick={()=>setMapOpen(v=>!v)} aria-expanded={mapOpen} className="rounded-full border border-white/25 bg-[#211135]/95 px-3 py-2 text-xs font-bold text-white shadow-lg">{mapOpen?"Hide map":"Map"}</button>
+      </div>
       {/* Objective is transient only; it never permanently blocks maze corridors. */}
       {objectiveToast && (
         <div className="pointer-events-none absolute inset-x-0 top-[13%] z-30 flex justify-center px-5">
