@@ -48,6 +48,7 @@ import HelpPage from "./pages/HelpPage";
 import LegalVaultPage from "./pages/LegalVaultPage";
 import PlaylistsPage from "./pages/PlaylistsPage";
 import SettingsPage from "./pages/SettingsPage";
+import MembershipPage from "./pages/MembershipPage";
 import AuthPage from "./pages/AuthPage";
 import OAuthConsent from "./pages/OAuthConsent";
 import NotFound from "./pages/NotFound";
@@ -363,6 +364,7 @@ const ProtectedRoutes = () => {
         <Route path="/library" element={<PlaylistsPage />} />
         <Route path="/playlists" element={<PlaylistsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/membership" element={<MembershipPage />} />
         <Route path="/settings/balance" element={<DigitalBalancePage />} />
         <Route path="/my-songs" element={<MySongsPage />} />
         <Route path="/my-podcasts" element={<MyPodcastsPage />} />
