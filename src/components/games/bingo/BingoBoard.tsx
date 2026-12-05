@@ -29,6 +29,8 @@ function letterFor(n: number): string {
 export default function BingoBoard({
   active,
   auto = false,
+  race = false,
+  onRaceComplete,
   skill = 0.65,
   myScore,
   oppScore,
@@ -42,6 +44,8 @@ export default function BingoBoard({
 }: {
   active: boolean;
   auto?: boolean;
+  race?: boolean;
+  onRaceComplete?: (winner: "player" | "computer" | "draw") => void;
   skill?: number;
   myScore: number;
   oppScore: number;
@@ -54,6 +58,16 @@ export default function BingoBoard({
   onComplete: (result: RoundResult) => void;
 }) {
   const [help, setHelp] = useState(false);
+  const [manual, setManual] = useState<number[]>([]);
+  const [voice, setVoice] = useState(false);
+  const voiceRef = useRef(false);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const manualRef = useRef(new Set<number>());
+  const rivalCard = useRef<BingoCard>(generateCard());
+  const [rivalMarked, setRivalMarked] = useState(1);
+  const raceCompleteRef = useRef(onRaceComplete);
+  raceCompleteRef.current = onRaceComplete;
   const [card, setCard] = useState<BingoCard>(() => generateCard());
   const [called, setCalled] = useState<number[]>([]);
   const [drawsUsed, setDrawsUsed] = useState(0);
@@ -83,6 +97,10 @@ export default function BingoBoard({
     drawIndexRef.current = 0;
     endedRef.current = false;
     lineReadyRef.current = false;
+    manualRef.current = new Set();
+    setManual([]);
+    rivalCard.current = generateCard();
+    setRivalMarked(1);
     setCalled([]);
     setDrawsUsed(0);
     setLineReady(false);
@@ -102,13 +120,20 @@ export default function BingoBoard({
         setResultBanner("No bingo this round");
       }
       const result = { points, drawsUsed: drawIndexRef.current, won };
-      completionTimer.current = window.setTimeout(() => completeRef.current(result), 1100);
+      completionTimer.current = window.setTimeout(() => {
+        if (race) raceCompleteRef.current?.(won ? "player" : "draw");
+        else completeRef.current(result);
+      }, 1100);
     };
 
     const drawNext = () => {
       if (endedRef.current) return;
-      if (drawIndexRef.current >= sequenceRef.current.length || drawIndexRef.current >= MAX_DRAWS) {
-        if (lineReadyRef.current) {
+      if (drawIndexRef.current >= sequenceRef.current.length || drawIndexRef.current >= (race ? 75 : MAX_DRAWS)) {
+        if (race) {
+          if (finalClaimTimer.current === null) finalClaimTimer.current = window.setTimeout(() => finish(false), FINAL_CLAIM_MS);
+          return;
+        }
+        if (!auto || lineReadyRef.current) {
           if (finalClaimTimer.current === null && !auto) {
             setResultBanner("Last chance to claim!");
             finalClaimTimer.current = window.setTimeout(() => finish(false), FINAL_CLAIM_MS);
@@ -122,11 +147,28 @@ export default function BingoBoard({
       setCalled((cur) => [...cur, n]);
       setDrawsUsed(drawIndexRef.current);
       bingoSfx.call();
+      if (voiceRef.current && !mutedRef.current && typeof window.speechSynthesis !== "undefined") {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(`${letterFor(n)}, ${n}`);
+        utterance.rate = 0.9;
+        window.speechSynthesis.speak(utterance);
+      }
+      if (race) {
+        const rival = markedGrid(rivalCard.current, calledSetRef.current);
+        setRivalMarked(rival.flat().filter(Boolean).length);
+        if (hasBingo(rival) && autoClaimTimerRef.current === null) {
+          autoClaimTimerRef.current = window.setTimeout(() => {
+            if (endedRef.current) return;
+            endedRef.current = true; setEnded(true); setResultBanner("Computer calls BINGO!");
+            completionTimer.current = window.setTimeout(() => raceCompleteRef.current?.("computer"), 1100);
+          }, 1600);
+        }
+      }
 
       const onCard = cardRef.current.some((row) => row.includes(n));
       if (onCard) bingoSfx.mark();
 
-      const marked = markedGrid(cardRef.current, calledSetRef.current);
+      const marked = markedGrid(cardRef.current, auto ? calledSetRef.current : manualRef.current);
       const nowHasLine = hasBingo(marked);
       if (nowHasLine && !lineReadyRef.current) {
         lineReadyRef.current = true;
@@ -148,9 +190,10 @@ export default function BingoBoard({
       if (completionTimer.current !== null) window.clearTimeout(completionTimer.current);
       if (finalClaimTimer.current !== null) window.clearTimeout(finalClaimTimer.current);
       autoClaimTimerRef.current = completionTimer.current = finalClaimTimer.current = null;
+      if (voiceRef.current && typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  }, [active, race]);
 
   const claimBingo = () => {
     if (auto || !lineReadyRef.current || endedRef.current) return;
@@ -161,7 +204,18 @@ export default function BingoBoard({
     setResultBanner("BINGO!");
     if (finalClaimTimer.current !== null) window.clearTimeout(finalClaimTimer.current);
     const result = { points, drawsUsed: drawIndexRef.current, won: true };
-    completionTimer.current = window.setTimeout(() => completeRef.current(result), 1100);
+    completionTimer.current = window.setTimeout(() => {
+      if (race) raceCompleteRef.current?.("player"); else completeRef.current(result);
+    }, 1100);
+  };
+
+  const markNumber = (n: number) => {
+    if (!active || auto || endedRef.current || !n || !calledSetRef.current.has(n) || manualRef.current.has(n)) return;
+    manualRef.current.add(n);
+    setManual(Array.from(manualRef.current));
+    bingoSfx.mark();
+    const ready = hasBingo(markedGrid(cardRef.current, manualRef.current));
+    lineReadyRef.current = ready; setLineReady(ready);
   };
 
   if (!active) {
@@ -174,7 +228,7 @@ export default function BingoBoard({
   }
 
   const calledSet = new Set(called);
-  const marked = markedGrid(card, calledSet);
+  const marked = markedGrid(card, auto ? calledSet : new Set(manual));
   const currentNumber = called[called.length - 1] ?? null;
   const recent = called.slice(-6, -1).reverse();
   const winningCells = new Set<string>();
@@ -227,6 +281,7 @@ export default function BingoBoard({
           </div>
         </div>
 
+        <div className="flex w-full max-w-[340px] items-center justify-between gap-2 text-xs text-white/75"><span>{race ? `Computer: ${rivalMarked}/25 marked` : auto ? "Opponent card" : "Tap called numbers to mark"}</span><button type="button" aria-pressed={voice} onClick={()=>{const next=!voice;voiceRef.current=next;setVoice(next);if(!next && typeof window.speechSynthesis!=="undefined")window.speechSynthesis.cancel();}} className="rounded-full border border-white/20 px-3 py-1">Voice {voice?"on":"off"}</button></div>
         {/* Card */}
         <div className="grid w-full max-w-[min(340px,calc(100dvh*0.48))] shrink-0 grid-cols-5 gap-1.5">
           {COLUMN_LETTERS.map((l) => (
@@ -239,18 +294,18 @@ export default function BingoBoard({
               const isMarked = marked[r][c];
               const isFree = r === 2 && c === 2;
               return (
-                <div
+                <button type="button" disabled={auto || isFree || ended || isMarked || !calledSet.has(n)} aria-pressed={isMarked} onClick={()=>markNumber(n)}
                   key={`${r}-${c}`}
                   className={`flex aspect-square items-center justify-center rounded-lg border text-base font-black ${isMarked ? "bg-mark" : ""}`}
                   style={{
                     background: isMarked ? "linear-gradient(160deg, #f0d84c, #c9962e)" : "rgba(255,255,255,0.06)",
-                    borderColor: winningCells.has(`${r}-${c}`) ? "#86efac" : isMarked ? "#a8791f" : "rgba(255,255,255,0.15)",
+                    borderColor: winningCells.has(`${r}-${c}`) ? "#86efac" : isMarked ? "#a8791f" : calledSet.has(n) ? "#e7c65b" : "rgba(255,255,255,0.15)",
                     boxShadow: winningCells.has(`${r}-${c}`) ? "inset 0 0 0 2px #86efac" : undefined,
                     color: isMarked ? "#241a05" : "rgba(255,255,255,0.85)",
                   }}
                 >
                   {isFree ? "★" : n}
-                </div>
+                </button>
               );
             }),
           )}
