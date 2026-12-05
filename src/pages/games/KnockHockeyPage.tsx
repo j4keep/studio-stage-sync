@@ -301,6 +301,8 @@ export default function KnockHockeyPage() {
         />
 
         <GameIntro
+          muted={muted}
+          onToggleMute={toggleMute}
           open={!seated && !finished && game.status === "active"}
           title="Knock Hockey"
           subtitle={continuous ? "Live air hockey — first to 7 wins" : game.mode === "solo" ? "Attack and defend — solo vs Computer" : `Timed shootout — you vs ${opponentName}`}
