@@ -9,7 +9,7 @@ import { knockHockeySfx } from "@/lib/knock-hockey-sfx";
 // Portrait canvas — a hockey table is taller than it is wide, and this game plays in the
 // phone's natural orientation (no rotate prompt) so there's real room to maneuver.
 const VIEW_W = 480;
-const VIEW_H = 900;
+const VIEW_H = 940;
 const RINK_X0 = 30;
 const RINK_X1 = 450;
 const RINK_CX = (RINK_X0 + RINK_X1) / 2;
@@ -28,7 +28,8 @@ const PADDLE_R = 30;
 const PUCK_R = 15;
 const PLAYER_MIN_Y = 490;
 const PLAYER_MAX_Y = 820;
-const FRICTION = 0.965;
+const FRICTION = 0.982;
+const MAX_PUCK_SPEED = 1900;
 const WALL_DAMPING = 0.82;
 const SETTLE_SPEED = 55;
 const TICK_MS = 16;
@@ -159,6 +160,11 @@ export default function KnockHockeyRink({
   const [buzzer, setBuzzer] = useState(false);
   const [help, setHelp] = useState(false);
   const [flash, setFlash] = useState(false);
+  const [roundPoints, setRoundPoints] = useState(0);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const pointerRef = useRef<number | null>(null);
+  const completeRef = useRef(onComplete);
+  completeRef.current = onComplete;
 
   const puckRef = useRef({ x: PUCK_START.x, y: PUCK_START.y, vx: 0, vy: 0 });
   const paddleRef = useRef({ x: PADDLE_REST.x, y: PADDLE_REST.y, vx: 0, vy: 0 });
@@ -202,6 +208,8 @@ export default function KnockHockeyRink({
     timeLeftRef.current = ROUND_SECONDS;
     endedRef.current = false;
     setTimeLeft(ROUND_SECONDS);
+    setRoundPoints(0);
+    let completionTimer: number | undefined;
     setOnFire(false);
     setPopups([]);
     setBuzzer(false);
@@ -212,8 +220,8 @@ export default function KnockHockeyRink({
       endedRef.current = true;
       knockHockeySfx.buzzer();
       setBuzzer(true);
-      window.setTimeout(() => {
-        onComplete({
+      completionTimer = window.setTimeout(() => {
+        completeRef.current({
           points: pointsRef.current,
           goals: goalsRef.current,
           attempts: attemptsRef.current,
@@ -244,10 +252,11 @@ export default function KnockHockeyRink({
       goalsRef.current += 1;
       const pts = pointsForStreak(streakRef.current);
       pointsRef.current += pts;
+      setRoundPoints(pointsRef.current);
       streakRef.current += 1;
       bestStreakRef.current = Math.max(bestStreakRef.current, streakRef.current);
       const hot = streakRef.current >= 3;
-      if (hot && !onFire) {
+      if (hot && streakRef.current === 3) {
         setOnFire(true);
         knockHockeySfx.onFire();
       }
@@ -258,12 +267,13 @@ export default function KnockHockeyRink({
     };
 
     // Countdown timer.
+    const deadline = performance.now() + ROUND_SECONDS * 1000;
     const timerId = window.setInterval(() => {
       if (endedRef.current) return;
-      timeLeftRef.current = Math.max(0, timeLeftRef.current - 1);
+      timeLeftRef.current = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
       setTimeLeft(timeLeftRef.current);
       if (timeLeftRef.current <= 0) finishRound();
-    }, 1000);
+    }, 100);
 
     // Physics/game loop.
     const loop = window.setInterval(() => {
@@ -349,6 +359,8 @@ export default function KnockHockeyRink({
       }
 
       // Integrate puck motion + friction.
+      const speed = Math.hypot(puck.vx, puck.vy);
+      if (speed > MAX_PUCK_SPEED) { puck.vx *= MAX_PUCK_SPEED / speed; puck.vy *= MAX_PUCK_SPEED / speed; }
       puck.x += puck.vx * dt;
       puck.y += puck.vy * dt;
       puck.vx *= FRICTION;
@@ -378,10 +390,17 @@ export default function KnockHockeyRink({
         }
       }
 
-      // Bottom: puck drifted past the player's baseline — miss, reset.
-      if (puck.y - PUCK_R > WALL_BOTTOM) {
-        registerMiss();
-        resetPuck();
+      // Own goal ends the attempt; the rest of the end rail rebounds the puck.
+      if (puck.y + PUCK_R > WALL_BOTTOM) {
+        const inGoal = Math.abs(puck.x - RINK_CX) < GOAL_HALF_W - PUCK_R * .5;
+        if (inGoal && puck.vy > 0) {
+          registerMiss();
+          spawnPopup("OWN GOAL · MISS", RINK_CX, WALL_BOTTOM - 90);
+          resetPuck();
+        } else {
+          puck.y = WALL_BOTTOM - PUCK_R;
+          puck.vy = -Math.abs(puck.vy) * WALL_DAMPING;
+        }
       }
 
       // Settle detection — a dead/slow puck sitting still gets nudged back to center.
@@ -398,15 +417,20 @@ export default function KnockHockeyRink({
     return () => {
       window.clearInterval(loop);
       window.clearInterval(timerId);
+      if (completionTimer !== undefined) window.clearTimeout(completionTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   const canvasToView = (clientX: number, clientY: number) => {
-    const el = containerRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    return { x: ((clientX - rect.left) / rect.width) * VIEW_W, y: ((clientY - rect.top) / rect.height) * VIEW_H };
+    const svg = svgRef.current;
+    const matrix = svg?.getScreenCTM();
+    if (!svg || !matrix) return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const local = point.matrixTransform(matrix.inverse());
+    return { x: local.x, y: local.y };
   };
 
   const movePaddleTo = (x: number, y: number) => {
@@ -446,22 +470,27 @@ export default function KnockHockeyRink({
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (!active || endedRef.current || pointerRef.current !== null) return;
     const pt = canvasToView(e.clientX, e.clientY);
     if (!pt) return;
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+    pointerRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     draggingRef.current = true;
     if (auto) moveGoalieTo(pt.x, pt.y);
     else movePaddleTo(pt.x, pt.y);
     bump();
   };
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!draggingRef.current) return;
+    if (!draggingRef.current || endedRef.current || pointerRef.current !== e.pointerId) return;
     const pt = canvasToView(e.clientX, e.clientY);
     if (!pt) return;
     if (auto) moveGoalieTo(pt.x, pt.y);
     else movePaddleTo(pt.x, pt.y);
   };
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (pointerRef.current !== e.pointerId) return;
+    pointerRef.current = null;
     draggingRef.current = false;
     if (auto) {
       goalieRef.current.vx = 0;
@@ -503,65 +532,63 @@ export default function KnockHockeyRink({
       {/* Rink area — starts below the scoreboard so the goal is never hidden behind it. */}
       <div
         ref={containerRef}
-        className="absolute inset-x-0 bottom-0 touch-none select-none"
-        style={{ top: "calc(4.75rem + env(safe-area-inset-top))" }}
+        className="absolute inset-x-0 bottom-8 touch-none select-none"
+        style={{ top: "calc(5.4rem + env(safe-area-inset-top))", touchAction: "none" }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onLostPointerCapture={handlePointerUp}
       >
-        <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="xMidYMid meet" className="block h-full w-full">
+        <svg ref={svgRef} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="xMidYMid meet" className="block h-full w-full">
           <defs>
             <linearGradient id="kh-ice" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="hsl(200 60% 88%)" />
-              <stop offset="100%" stopColor="hsl(200 50% 76%)" />
+              <stop offset="0%" stopColor="#f0f9ff" />
+              <stop offset="100%" stopColor="#b5d9e9" />
             </linearGradient>
+            <linearGradient id="kh-rail" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#526878"/><stop offset=".5" stopColor="#172737"/><stop offset="1" stopColor="#405464"/></linearGradient>
+            <radialGradient id="kh-blue" cx=".32" cy=".24" r=".85"><stop stopColor="#83c8ff"/><stop offset=".5" stopColor="#2778ce"/><stop offset="1" stopColor="#102b60"/></radialGradient>
+            <radialGradient id="kh-red" cx=".32" cy=".24" r=".85"><stop stopColor="#ffb6a4"/><stop offset=".5" stopColor="#d44343"/><stop offset="1" stopColor="#681b24"/></radialGradient>
+            <radialGradient id="kh-puck" cx=".3" cy=".2"><stop stopColor="#606b77"/><stop offset=".7" stopColor="#20252b"/><stop offset="1" stopColor="#080a0d"/></radialGradient>
+            <pattern id="kh-net" width="15" height="13" patternUnits="userSpaceOnUse"><path d="M0 0H15V13" fill="none" stroke="#a4b5c4" strokeWidth="1" opacity=".65"/></pattern>
+            <pattern id="kh-perf" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".65" fill="#315a73" opacity=".13"/></pattern>
           </defs>
 
-          {/* Rink surface */}
-          <rect x={RINK_X0} y={WALL_TOP} width={RINK_X1 - RINK_X0} height={WALL_BOTTOM - WALL_TOP} fill="url(#kh-ice)" stroke="#0a0e14" strokeWidth="6" />
-          <line x1={RINK_X0} y1={CENTER_LINE_Y} x2={RINK_X1} y2={CENTER_LINE_Y} stroke="hsl(0 70% 55%)" strokeWidth="3" opacity="0.55" />
-          <circle cx={RINK_CX} cy={CENTER_LINE_Y} r="60" fill="none" stroke="hsl(210 70% 45%)" strokeWidth="2.5" opacity="0.4" />
-          {!auto && (
-            <line x1={RINK_X0} y1={PLAYER_MIN_Y} x2={RINK_X1} y2={PLAYER_MIN_Y} stroke="hsl(210 100% 60%)" strokeWidth="2" strokeDasharray="8 8" opacity="0.3" />
-          )}
-          {auto && (
-            <line x1={RINK_X0} y1={GOALIE_ZONE_Y_MAX} x2={RINK_X1} y2={GOALIE_ZONE_Y_MAX} stroke="hsl(0 85% 60%)" strokeWidth="2" strokeDasharray="8 8" opacity="0.3" />
-          )}
-
-          {/* Goal mouth + net — fully inside the visible rink, never clipped by the canvas edge. */}
-          <rect x={RINK_CX - GOAL_HALF_W} y={WALL_TOP - 46} width={GOAL_HALF_W * 2} height="46" rx="4" fill="#0a0e14" opacity="0.9" />
-          <g stroke="rgba(255,255,255,0.55)" strokeWidth="1.4">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <line
-                key={i}
-                x1={RINK_CX - GOAL_HALF_W + (i * GOAL_HALF_W * 2) / 8}
-                y1={WALL_TOP - 46}
-                x2={RINK_CX - GOAL_HALF_W + (i * GOAL_HALF_W * 2) / 8}
-                y2={WALL_TOP}
-              />
-            ))}
-            <line x1={RINK_CX - GOAL_HALF_W} y1={WALL_TOP - 23} x2={RINK_CX + GOAL_HALF_W} y2={WALL_TOP - 23} />
-          </g>
-          <rect x={RINK_CX - GOAL_HALF_W - 6} y={WALL_TOP - 6} width={GOAL_HALF_W * 2 + 12} height="6" rx="3" fill="#e0453f" />
+          {/* Continuous table frame and two open goal mouths. */}
+          <rect x={RINK_X0-13} y={WALL_TOP-13} width={RINK_X1-RINK_X0+26} height={WALL_BOTTOM-WALL_TOP+26} rx="18" fill="url(#kh-rail)" stroke="#708596" strokeWidth="2"/>
+          <rect x={RINK_X0} y={WALL_TOP} width={RINK_X1-RINK_X0} height={WALL_BOTTOM-WALL_TOP} rx="4" fill="url(#kh-ice)" />
+          <rect x={RINK_X0} y={WALL_TOP} width={RINK_X1-RINK_X0} height={WALL_BOTTOM-WALL_TOP} fill="url(#kh-perf)"/>
+          <path d={`M${RINK_CX-GOAL_HALF_W} ${WALL_TOP} H${RINK_X0} V${WALL_BOTTOM} H${RINK_CX-GOAL_HALF_W} M${RINK_CX+GOAL_HALF_W} ${WALL_TOP} H${RINK_X1} V${WALL_BOTTOM} H${RINK_CX+GOAL_HALF_W}`} fill="none" stroke="#122536" strokeWidth="5"/>
+          <line x1={RINK_X0} y1={CENTER_LINE_Y} x2={RINK_X1} y2={CENTER_LINE_Y} stroke="#c95562" strokeWidth="3" opacity=".7"/>
+          <circle cx={RINK_CX} cy={CENTER_LINE_Y} r="62" fill="none" stroke="#427da8" strokeWidth="3" opacity=".6"/>
+          <circle cx={RINK_CX} cy={CENTER_LINE_Y} r="5" fill="#427da8"/>
+          <text x={RINK_CX} y={CENTER_LINE_Y-80} textAnchor="middle" fill="#315f80" opacity=".4" fontSize="18" fontWeight="900" letterSpacing="3">YAJ HOCKEY</text>
+          {[WALL_TOP,WALL_BOTTOM].map((y,i)=><g key={y}>
+            <path d={`M${RINK_CX-72} ${y} A72 72 0 0 ${i===0?0:1} ${RINK_CX+72} ${y}`} fill={i===0?"#e6a5ac":"#8fc5ed"} fillOpacity=".25" stroke={i===0?"#be5260":"#3d83c0"} strokeWidth="2"/>
+            <rect x={RINK_CX-GOAL_HALF_W} y={i===0?y-48:y} width={GOAL_HALF_W*2} height="48" rx="6" fill="#16232e"/>
+            <rect x={RINK_CX-GOAL_HALF_W} y={i===0?y-48:y} width={GOAL_HALF_W*2} height="48" rx="6" fill="url(#kh-net)"/>
+            <path d={`M${RINK_CX-GOAL_HALF_W} ${y} V${i===0?y-48:y+48} H${RINK_CX+GOAL_HALF_W} V${y}`} stroke={i===0?"#e35a62":"#459cf2"} strokeWidth="5" strokeLinejoin="round" fill="none"/>
+            <line x1={RINK_CX-GOAL_HALF_W} y1={y} x2={RINK_CX+GOAL_HALF_W} y2={y} stroke={i===0?"#e35a62":"#459cf2"} strokeDasharray="6 6" strokeWidth="2"/>
+          </g>)}
+          <line x1={RINK_X0} y1={auto?GOALIE_ZONE_Y_MAX:PLAYER_MIN_Y} x2={RINK_X1} y2={auto?GOALIE_ZONE_Y_MAX:PLAYER_MIN_Y} stroke={auto?"#be5260":"#438cc7"} strokeWidth="2" strokeDasharray="8 8" opacity=".35"/>
 
           {/* Goalie */}
           <g transform={`translate(${goalie.x} ${goalie.y})`}>
             <ellipse cx="0" cy="8" rx={GOALIE_R * 0.9} ry="7" fill="rgba(0,0,0,0.2)" />
-            <circle r={GOALIE_R} fill="#e0453f" stroke="#7a1614" strokeWidth="2.5" />
+            <circle r={GOALIE_R} fill="url(#kh-red)" stroke="#7a1614" strokeWidth="2.5" />
             <circle r={GOALIE_R * 0.5} fill="#f8f6f0" />
           </g>
 
           {/* Player paddle */}
           <g transform={`translate(${paddle.x} ${paddle.y})`}>
             <ellipse cx="0" cy="8" rx={PADDLE_R * 0.9} ry="7" fill="rgba(0,0,0,0.25)" />
-            <circle r={PADDLE_R} fill="#3a6bd6" stroke="#12275c" strokeWidth="3" />
+            <circle r={PADDLE_R} fill="url(#kh-blue)" stroke="#12275c" strokeWidth="3" />
             <circle r={PADDLE_R * 0.5} fill="#f8f6f0" />
           </g>
 
           {/* Puck */}
           <g transform={`translate(${puck.x} ${puck.y})`}>
-            <circle r={PUCK_R} fill="#111318" stroke="#000" strokeWidth="1.6" />
+            <circle r={PUCK_R} fill="url(#kh-puck)" stroke="#000" strokeWidth="1.6" />
             <circle r={PUCK_R * 0.4} fill="#333" />
           </g>
         </svg>
@@ -601,7 +628,7 @@ export default function KnockHockeyRink({
         ) : null}
 
         {!help && (
-          <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white/45">
+          <p className="pointer-events-none absolute -bottom-6 inset-x-2 text-center text-[10px] font-semibold text-white/65">
             {auto ? "Drag your red goalie to block their shot" : "Drag your blue paddle to knock the puck into the goal"}
           </p>
         )}
@@ -616,7 +643,7 @@ export default function KnockHockeyRink({
           <div className="flex flex-col items-center px-2.5">
             <span className="text-[8px] font-black uppercase tracking-wide text-blue-300">You</span>
             <span className="text-xl font-black leading-none text-blue-300" style={{ textShadow: "0 0 8px rgba(96,165,250,0.85)" }}>
-              {myScore}
+              {myScore + (auto ? 0 : roundPoints)}
             </span>
           </div>
           <div className="flex flex-col items-center border-x border-white/15 px-3">
@@ -631,7 +658,7 @@ export default function KnockHockeyRink({
           <div className="flex flex-col items-center px-2.5">
             <span className="text-[8px] font-black uppercase tracking-wide text-red-300">Rival</span>
             <span className="text-xl font-black leading-none text-red-300" style={{ textShadow: "0 0 8px rgba(248,113,113,0.85)" }}>
-              {oppScore}
+              {oppScore + (auto ? roundPoints : 0)}
             </span>
           </div>
         </div>
@@ -648,7 +675,7 @@ export default function KnockHockeyRink({
           />
         </div>
       </div>
-      <p className="pointer-events-none absolute left-1/2 top-[3.1rem] z-30 -translate-x-1/2 text-[8px] font-bold text-white/35">{roundLabel}</p>
+      <p className="pointer-events-none absolute inset-x-0 top-[4.1rem] z-30 text-center text-[10px] font-bold text-white/65">{roundLabel}</p>
     </div>
   );
 }
