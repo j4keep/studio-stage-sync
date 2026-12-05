@@ -15,7 +15,8 @@ import {
 import { bingoSfx } from "@/lib/bingo-sfx";
 
 const COLUMN_LETTERS = ["B", "I", "N", "G", "O"];
-const CALL_INTERVAL_MS = 1050;
+const CALL_INTERVAL_MS = 2200;
+const FINAL_CLAIM_MS = 5000;
 
 function letterFor(n: number): string {
   if (n <= 15) return "B";
@@ -67,6 +68,10 @@ export default function BingoBoard({
   const endedRef = useRef(false);
   const lineReadyRef = useRef(false);
   const autoClaimTimerRef = useRef<number | null>(null);
+  const completionTimer = useRef<number | null>(null);
+  const finalClaimTimer = useRef<number | null>(null);
+  const completeRef = useRef(onComplete);
+  completeRef.current = onComplete;
 
   useEffect(() => {
     if (!active) return;
@@ -96,15 +101,19 @@ export default function BingoBoard({
         bingoSfx.buzzer();
         setResultBanner("No bingo this round");
       }
-      window.setTimeout(() => {
-        onComplete({ points, drawsUsed: drawIndexRef.current, won });
-      }, 1100);
+      const result = { points, drawsUsed: drawIndexRef.current, won };
+      completionTimer.current = window.setTimeout(() => completeRef.current(result), 1100);
     };
 
     const drawNext = () => {
       if (endedRef.current) return;
       if (drawIndexRef.current >= sequenceRef.current.length || drawIndexRef.current >= MAX_DRAWS) {
-        finish(false);
+        if (lineReadyRef.current) {
+          if (finalClaimTimer.current === null && !auto) {
+            setResultBanner("Last chance to claim!");
+            finalClaimTimer.current = window.setTimeout(() => finish(false), FINAL_CLAIM_MS);
+          }
+        } else finish(false);
         return;
       }
       const n = sequenceRef.current[drawIndexRef.current];
@@ -135,7 +144,10 @@ export default function BingoBoard({
     const timerId = window.setInterval(drawNext, CALL_INTERVAL_MS);
     return () => {
       window.clearInterval(timerId);
-      if (autoClaimTimerRef.current) window.clearTimeout(autoClaimTimerRef.current);
+      if (autoClaimTimerRef.current !== null) window.clearTimeout(autoClaimTimerRef.current);
+      if (completionTimer.current !== null) window.clearTimeout(completionTimer.current);
+      if (finalClaimTimer.current !== null) window.clearTimeout(finalClaimTimer.current);
+      autoClaimTimerRef.current = completionTimer.current = finalClaimTimer.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
@@ -147,9 +159,9 @@ export default function BingoBoard({
     const points = pointsForDraws(drawIndexRef.current, true);
     bingoSfx.bingo();
     setResultBanner("BINGO!");
-    window.setTimeout(() => {
-      onComplete({ points, drawsUsed: drawIndexRef.current, won: true });
-    }, 1100);
+    if (finalClaimTimer.current !== null) window.clearTimeout(finalClaimTimer.current);
+    const result = { points, drawsUsed: drawIndexRef.current, won: true };
+    completionTimer.current = window.setTimeout(() => completeRef.current(result), 1100);
   };
 
   if (!active) {
@@ -165,6 +177,11 @@ export default function BingoBoard({
   const marked = markedGrid(card, calledSet);
   const currentNumber = called[called.length - 1] ?? null;
   const recent = called.slice(-6, -1).reverse();
+  const winningCells = new Set<string>();
+  if (lineReady) {
+    const lines = [...Array.from({length:5},(_,i)=>Array.from({length:5},(_,j)=>[i,j])), ...Array.from({length:5},(_,i)=>Array.from({length:5},(_,j)=>[j,i])), Array.from({length:5},(_,i)=>[i,i]), Array.from({length:5},(_,i)=>[i,4-i])];
+    for (const line of lines) if (line.every(([r,c])=>marked[r][c])) for (const [r,c] of line) winningCells.add(`${r}-${c}`);
+  }
 
   return (
     <div
@@ -181,23 +198,23 @@ export default function BingoBoard({
       `}</style>
 
       <div
-        className="flex h-full w-full flex-col items-center justify-center gap-6 px-4 pb-6"
-        style={{ paddingTop: "calc(4.75rem + env(safe-area-inset-top))" }}
+        className="flex h-full w-full flex-col items-center gap-3 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        style={{ paddingTop: "calc(5.5rem + env(safe-area-inset-top))" }}
       >
         {/* Caller display */}
-        <div className="flex flex-col items-center gap-1.5">
+        <div className="flex shrink-0 flex-col items-center gap-1.5">
           <span className="text-[9px] font-black uppercase tracking-widest text-white/40">Now Calling</span>
           {currentNumber !== null ? (
             <div
               key={currentNumber}
-              className="bg-pop flex h-32 w-32 flex-col items-center justify-center rounded-full border-4 border-[#f0d84c] bg-black/60 text-center"
+              className="bg-pop flex h-[clamp(64px,15dvh,112px)] w-[clamp(64px,15dvh,112px)] flex-col items-center justify-center rounded-full border-4 border-[#f0d84c] bg-black/60 text-center"
               style={{ boxShadow: "0 0 30px rgba(240,216,76,0.55)" }}
             >
               <span className="text-xl font-black leading-none text-[#f0d84c]">{letterFor(currentNumber)}</span>
               <span className="text-4xl font-black leading-none text-white">{currentNumber}</span>
             </div>
           ) : (
-            <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-white/20 bg-black/40">
+            <div className="flex h-[clamp(64px,15dvh,112px)] w-[clamp(64px,15dvh,112px)] items-center justify-center rounded-full border-4 border-white/20 bg-black/40">
               <span className="text-xs font-bold text-white/40">Get ready…</span>
             </div>
           )}
@@ -211,7 +228,7 @@ export default function BingoBoard({
         </div>
 
         {/* Card */}
-        <div className="grid w-full max-w-[340px] grid-cols-5 gap-2">
+        <div className="grid w-full max-w-[min(340px,calc(100dvh*0.48))] shrink-0 grid-cols-5 gap-1.5">
           {COLUMN_LETTERS.map((l) => (
             <div key={l} className="flex items-center justify-center py-1 text-lg font-black text-[#f0d84c]">
               {l}
@@ -227,7 +244,8 @@ export default function BingoBoard({
                   className={`flex aspect-square items-center justify-center rounded-lg border text-base font-black ${isMarked ? "bg-mark" : ""}`}
                   style={{
                     background: isMarked ? "linear-gradient(160deg, #f0d84c, #c9962e)" : "rgba(255,255,255,0.06)",
-                    borderColor: isMarked ? "#a8791f" : "rgba(255,255,255,0.15)",
+                    borderColor: winningCells.has(`${r}-${c}`) ? "#86efac" : isMarked ? "#a8791f" : "rgba(255,255,255,0.15)",
+                    boxShadow: winningCells.has(`${r}-${c}`) ? "inset 0 0 0 2px #86efac" : undefined,
                     color: isMarked ? "#241a05" : "rgba(255,255,255,0.85)",
                   }}
                 >
@@ -263,11 +281,11 @@ export default function BingoBoard({
             type="button"
             onClick={claimBingo}
             disabled={!lineReady || ended}
-            className={`w-full max-w-[340px] rounded-full py-3 text-lg font-black uppercase tracking-wide transition-transform active:scale-95 ${
+            className={`w-full max-w-[340px] shrink-0 rounded-full py-3 text-lg font-black uppercase tracking-wide transition-transform active:scale-95 ${
               lineReady && !ended ? "bg-glow bg-[#f0d84c] text-black" : "bg-white/10 text-white/30"
             }`}
           >
-            {lineReady ? "Tap BINGO!" : "Bingo"}
+            {lineReady ? "Claim BINGO!" : "Waiting for a line"}
           </button>
         )}
         {auto && (
@@ -315,7 +333,7 @@ export default function BingoBoard({
           />
         </div>
       </div>
-      <p className="pointer-events-none absolute left-1/2 top-[3.1rem] z-30 -translate-x-1/2 text-[8px] font-bold text-white/35">{roundLabel}</p>
+      <p className="pointer-events-none absolute inset-x-0 top-[4.1rem] z-30 text-center text-[11px] font-bold text-white/75">{roundLabel}</p>
     </div>
   );
 }
