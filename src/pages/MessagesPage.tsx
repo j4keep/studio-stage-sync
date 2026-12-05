@@ -92,6 +92,10 @@ const MessagesPage = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const autoStartKeyRef = useRef<string | null>(null);
+  const sendLock = useRef(false);
+  const callLock = useRef(false);
+  const activeIdRef = useRef(activeConversation?.id);
+  activeIdRef.current = activeConversation?.id;
 
   const { data: conversations = [], isLoading: convLoading } = useQuery({
     queryKey: ["conversations", user?.id],
@@ -217,11 +221,12 @@ const MessagesPage = () => {
     queryKey: ["messages", activeConversation?.id],
     queryFn: async () => {
       if (!activeConversation) return [];
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("messages")
         .select("*")
         .eq("conversation_id", activeConversation.id)
         .order("created_at", { ascending: true });
+      if (error) throw error;
       return (data || []) as Message[];
     },
     enabled: !!activeConversation,
@@ -249,7 +254,7 @@ const MessagesPage = () => {
       queryClient.invalidateQueries({ queryKey: ["notifications", user.id] });
       queryClient.invalidateQueries({ queryKey: ["unread-messages", user.id] });
     })();
-  }, [activeConversation?.id, queryClient, user?.id]);
+  }, [activeConversation?.id, queryClient, user?.id, messages.length]);
 
   const { data: searchResults = [] } = useQuery({
     queryKey: ["search-users", searchQuery],
@@ -300,7 +305,9 @@ const MessagesPage = () => {
   }, [activeConversation?.id]);
 
   const startCall = async (kind: MessageCallKind) => {
-    if (!activeConversation || !user) return;
+    if (!activeConversation || !user || callLock.current) return;
+    callLock.current=true;
+    try {
     const otherId = activeConversation.other_user?.user_id;
     if (otherId && (await isBlockedBetween(user.id, otherId))) {
       toast({
@@ -310,22 +317,28 @@ const MessagesPage = () => {
       });
       return;
     }
-    await supabase.from("messages").insert({
+    const {error} = await supabase.from("messages").insert({
       conversation_id: activeConversation.id,
       sender_id: user.id,
       content: encodeCallInvite(kind, activeConversation.id),
     });
+    if(error) throw error;
     await supabase
       .from("conversations")
       .update({ updated_at: new Date().toISOString() })
       .eq("id", activeConversation.id);
     queryClient.invalidateQueries({ queryKey: ["messages", activeConversation.id] });
     queryClient.invalidateQueries({ queryKey: ["conversations"] });
-    navigate(`/call/${activeConversation.id}?kind=${kind}`);
+    if(activeIdRef.current===activeConversation.id) navigate(`/call/${activeConversation.id}?kind=${kind}`);
+    } catch(e:any){toast({title:"Could not start call",description:e.message,variant:"destructive"});}
+    finally{callLock.current=false;}
   };
 
   const sendMessage = async () => {
-    if (!messageText.trim() || !activeConversation || !user || sending) return;
+    if (!messageText.trim() || !activeConversation || !user || sending || sendLock.current) return;
+    sendLock.current=true;
+    const text = messageText.trim();
+    try {
     const otherId = activeConversation.other_user?.user_id;
     if (otherId && (await isBlockedBetween(user.id, otherId))) {
       toast({
@@ -335,17 +348,16 @@ const MessagesPage = () => {
       });
       return;
     }
-    const text = messageText.trim();
-    setMessageText("");
+    if(activeIdRef.current!==activeConversation.id)return;
+    setMessageText(current=>current.trim()===text?"":current);
     setSending(true);
-    try {
       const { error } = await supabase.from("messages").insert({
         conversation_id: activeConversation.id,
         sender_id: user.id,
         content: text,
       });
       if (error) {
-        setMessageText(text);
+        if(activeIdRef.current===activeConversation.id)setMessageText(current=>current||text);
         toast({ title: error.message || "Message failed", variant: "destructive" });
         return;
       }
@@ -356,7 +368,9 @@ const MessagesPage = () => {
       queryClient.invalidateQueries({ queryKey: ["messages", activeConversation.id] });
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
       inputRef.current?.focus();
-    } finally {
+    } catch(e:any){if(activeIdRef.current===activeConversation.id)setMessageText(current=>current||text);toast({title:"Message failed",description:e.message,variant:"destructive"});}
+    finally {
+      sendLock.current=false;
       setSending(false);
     }
   };
@@ -365,8 +379,12 @@ const MessagesPage = () => {
     const file = e.target.files?.[0];
     if (!file || !activeConversation || !user) return;
 
+    const otherId=activeConversation.other_user?.user_id;
+    if(otherId && await isBlockedBetween(user.id,otherId)){toast({title:"Can’t send files to this user",variant:"destructive"});e.target.value="";return;}
     const reader = new FileReader();
+    reader.onerror=()=>toast({title:"Could not read file",variant:"destructive"});
     reader.onload = async () => {
+      if(activeIdRef.current!==activeConversation.id)return;
       const dataUrl = reader.result as string;
       const { error } = await supabase.from("messages").insert({
         conversation_id: activeConversation.id,
@@ -385,6 +403,7 @@ const MessagesPage = () => {
         .update({ updated_at: new Date().toISOString() })
         .eq("id", activeConversation.id);
       queryClient.invalidateQueries({ queryKey: ["messages", activeConversation.id] });
+      queryClient.invalidateQueries({queryKey:["conversations"]});
       toast({ title: "File sent" });
     };
     reader.readAsDataURL(file);
