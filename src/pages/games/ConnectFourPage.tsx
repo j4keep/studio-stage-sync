@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import GameShell from "@/components/games/GameShell";
 import { useTurnGame } from "@/hooks/use-turn-game";
 import {
@@ -16,7 +17,7 @@ import {
   canDrop,
   drop,
 } from "@/lib/connect-four";
-import { bumpStats, createMultiplayerGame, createSoloGame, recordMove, updateGameState } from "@/lib/games";
+import { bumpStats, createMultiplayerGame, createSoloGame, recordMove } from "@/lib/games";
 import { gameRoute } from "@/lib/game-routes";
 import GameLiveDock from "@/components/games/live/GameLiveDock";
 import PendingChallengeGate from "@/components/games/PendingChallengeGate";
@@ -29,6 +30,8 @@ export default function ConnectFourPage() {
   const [invalidCol, setInvalidCol] = useState<number | null>(null);
   const prevBoard = useRef<C4Board | null>(null);
   const written = useRef<string | null>(null);
+  const busyRef = useRef(false);
+  const [busy,setBusy] = useState(false);
 
   const board: C4Board = (game?.game_state?.board as C4Board) || C4_EMPTY;
   const moveNumber: number = game?.game_state?.moveNumber ?? 0;
@@ -42,15 +45,16 @@ export default function ConnectFourPage() {
   const draw = c4IsDraw(board);
   const roundFinished = Boolean(w) || draw;
   const finished = roundFinished && seriesRound >= 3;
+  const finalCounted = game?.status === "completed" || game?.game_state?.seriesFinalCounted === true;
   const projectedWins = {
-    R: seriesWins.R + (w === "R" ? 1 : 0),
-    Y: seriesWins.Y + (w === "Y" ? 1 : 0),
+    R: seriesWins.R + (!finalCounted && w === "R" ? 1 : 0),
+    Y: seriesWins.Y + (!finalCounted && w === "Y" ? 1 : 0),
   };
   const mySeriesWins = projectedWins[myMark];
   const oppSeriesWins = projectedWins[oppMark];
   const seriesDraw = finished && mySeriesWins === oppSeriesWins;
   const iWonSeries = finished && mySeriesWins > oppSeriesWins;
-  const myTurn = game?.status === "active" && game.current_turn_user_id === user?.id && !roundFinished;
+  const myTurn = !!me && !busy && game?.id === id && game?.status === "active" && game.current_turn_user_id === user?.id && !roundFinished;
 
   // Indices added since the last render get the drop animation.
   const fresh = useMemo(() => {
@@ -64,81 +68,71 @@ export default function ConnectFourPage() {
 
 
   useEffect(() => {
-    if (!game || !user || !finished || written.current === game.id) return;
+    if (!game || !user || !me || !finished || game.status !== "active" || written.current === game.id || busy) return;
     written.current = game.id;
-    if (game.status === "completed") return;
     const outcome = seriesDraw ? "draw" : iWonSeries ? "win" : "loss";
     void (async () => {
-      await updateGameState(game.id, {
-        status: "completed",
-        is_draw: seriesDraw,
-        winner_user_id: seriesDraw ? null : iWonSeries ? user.id : (opponent?.user_id ?? null),
-        finished_at: new Date().toISOString(),
-        game_state: {
-          ...(game.game_state || {}),
-          seriesRound: 3,
-          seriesWins: projectedWins,
-          seriesDraws: seriesDraws + (draw ? 1 : 0),
-        },
-      });
-      await bumpStats(user.id, "connect_four", outcome);
-      await refresh();
+      try {
+        const now = new Date().toISOString();
+        const {data,error} = await (supabase as any).from("games").update({
+          status:"completed", is_draw:seriesDraw, winner_user_id:seriesDraw ? null : iWonSeries ? user.id : opponent?.user_id ?? null,
+          finished_at:now, is_live:false, live_ended_at:now,
+          game_state:{...game.game_state,seriesRound:3,seriesWins:projectedWins,seriesDraws:seriesDraws+(draw?1:0),seriesFinalCounted:true}
+        }).eq("id",game.id).eq("status","active").eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+        if(error) throw error;
+        if(data) {setGame(data);await bumpStats(user.id,"connect_four",outcome);}
+        await refresh();
+      } catch(e:any) {toast({title:"Could not save match result",description:e.message,variant:"destructive"});await refresh();}
     })();
-  }, [finished, game?.id, game?.status, mySeriesWins, oppSeriesWins]);
+  }, [finished, game?.id, game?.status, mySeriesWins, oppSeriesWins, busy, me?.id]);
 
   const play = async (col: number) => {
-    if (!game || !user || !myTurn) return;
-    if (!canDrop(board, col)) {
-      setInvalidCol(col);
-      window.setTimeout(() => setInvalidCol(null), 340);
-      toast({ title: "That column is full" });
-      return;
+    if (!game || !user || !myTurn || busyRef.current) return;
+    if (!canDrop(board,col)) {
+      setInvalidCol(col); window.setTimeout(()=>setInvalidCol(null),340);
+      toast({title:"That column is full"}); return;
     }
-    let next = drop(board, col, myMark) as C4Board;
-    let n = moveNumber + 1;
-    let nextTurn = opponent?.user_id ?? null;
-    setGame({ ...game, game_state: { ...(game.game_state || {}), board: next, moveNumber: n }, current_turn_user_id: nextTurn });
-    await recordMove(game.id, user.id, n, { col, mark: myMark });
-
-    if (game.mode === "solo" && !c4Winner(next) && !c4IsDraw(next)) {
-      const cpuCol = c4ComputerMove(next, oppMark);
-      if (cpuCol >= 0) {
-        next = drop(next, cpuCol, oppMark) as C4Board;
-        n += 1;
-        await recordMove(game.id, null, n, { col: cpuCol, mark: oppMark });
+    busyRef.current=true;setBusy(true);
+    try {
+      let next=drop(board,col,myMark) as C4Board;
+      let n=moveNumber+1;
+      let nextTurn=opponent?.user_id ?? null;
+      const moves=[{userId:user.id as string|null,number:n,col,mark:myMark}];
+      if(game.mode==="solo" && !c4Winner(next) && !c4IsDraw(next)) {
+        const cpuCol=c4ComputerMove(next,oppMark);
+        if(cpuCol>=0){next=drop(next,cpuCol,oppMark) as C4Board;moves.push({userId:null,number:++n,col:cpuCol,mark:oppMark});}
+        nextTurn=user.id;
       }
-      nextTurn = user.id;
-    }
-
-    await updateGameState(game.id, { game_state: { ...(game.game_state || {}), board: next, moveNumber: n }, current_turn_user_id: nextTurn });
-    await refresh();
+      const {data,error}=await (supabase as any).from("games").update({
+        game_state:{...game.game_state,board:next,moveNumber:n},current_turn_user_id:nextTurn
+      }).eq("id",game.id).eq("status","active").eq("current_turn_user_id",user.id).eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+      if(error||!data)throw new Error(error?.message||"Board changed. Try again.");
+      setGame(data);
+      for(const m of moves){try{await recordMove(game.id,m.userId,m.number,{col:m.col,mark:m.mark});}catch{/* confirmed board remains authoritative */}}
+      await refresh();
+    }catch(e:any){toast({title:"Could not save move",description:e.message,variant:"destructive"});await refresh();}
+    finally{busyRef.current=false;setBusy(false);}
   };
 
   const advanceRound = async () => {
-    if (!game || !user || !roundFinished || seriesRound >= 3) return;
-    const nextWins = {
-      R: seriesWins.R + (w === "R" ? 1 : 0),
-      Y: seriesWins.Y + (w === "Y" ? 1 : 0),
-    };
-    const nextRound = seriesRound + 1;
-    const starter: "R" | "Y" = nextRound % 2 === 0 ? "Y" : "R";
-    const nextTurn =
-      game.mode === "solo"
-        ? user.id
-        : starter === myMark
-          ? user.id
-          : (opponent?.user_id ?? user.id);
-    const nextState = {
-      ...(game.game_state || {}),
-      board: [...C4_EMPTY],
-      moveNumber,
-      seriesRound: nextRound,
-      seriesWins: nextWins,
-      seriesDraws: seriesDraws + (draw ? 1 : 0),
-    };
-    setGame({ ...game, game_state: nextState, current_turn_user_id: nextTurn });
-    await updateGameState(game.id, { game_state: nextState, current_turn_user_id: nextTurn });
-    await refresh();
+    if(!game||!user||!me||game.id!==id||game.status!=="active"||!roundFinished||seriesRound>=3||busyRef.current)return;
+    busyRef.current=true;setBusy(true);
+    try{
+      const nextRound=seriesRound+1;
+      const starter:"R"|"Y"=nextRound%2===0?"Y":"R";
+      let nextBoard:C4Board=[...C4_EMPTY];
+      const n=moveNumber+1;
+      let opening=-1;
+      if(game.mode==="solo"&&starter===oppMark){opening=c4ComputerMove(nextBoard,oppMark);if(opening>=0)nextBoard=drop(nextBoard,opening,oppMark) as C4Board;}
+      const nextTurn=game.mode==="solo"?user.id:starter===myMark?user.id:opponent?.user_id??null;
+      const nextState={...game.game_state,board:nextBoard,moveNumber:n,seriesRound:nextRound,seriesWins:projectedWins,seriesDraws:seriesDraws+(draw?1:0),seriesFinalCounted:false};
+      const {data,error}=await (supabase as any).from("games").update({game_state:nextState,current_turn_user_id:nextTurn}).eq("id",game.id).eq("status","active").eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+      if(error||!data)throw new Error(error?.message||"Round already advanced.");
+      setGame(data);
+      if(opening>=0){try{await recordMove(game.id,null,n,{col:opening,mark:oppMark});}catch{/* board saved */}}
+      await refresh();
+    }catch(e:any){toast({title:"Could not start round",description:e.message,variant:"destructive"});await refresh();}
+    finally{busyRef.current=false;setBusy(false);}
   };
 
   const rematch = async () => {
@@ -230,12 +224,12 @@ export default function ConnectFourPage() {
       myTurn={myTurn}
       outcome={outcome as any}
       resultTitle={seriesDraw ? "Series draw" : iWonSeries ? "You win the match!" : `${opponentName} wins the match`}
-      resultDetail={`Best of 3 complete · you ${mySeriesWins} — ${oppSeriesWins} ${opponentName}`}
+      resultDetail={`Three rounds complete · you ${mySeriesWins} — ${oppSeriesWins} ${opponentName}`}
     >
       <div className="mx-auto mb-3 flex max-w-[380px] items-center justify-center gap-2 text-[10px] font-black uppercase tracking-wider text-white/55">
         <span>Round {seriesRound}/3</span>
         <span>·</span>
-        <span>Series {seriesWins[myMark]}-{seriesWins[oppMark]}</span>
+        <span>Series {mySeriesWins}-{oppSeriesWins}</span>
       </div>
       <div
         className="mx-auto max-w-[380px] rounded-[28px] p-3"
@@ -291,13 +285,13 @@ export default function ConnectFourPage() {
           <p className="mt-1 text-[11px] text-white/55">
             Series score {projectedWins[myMark]}-{projectedWins[oppMark]}
           </p>
-          <button type="button" onClick={() => void advanceRound()} className="mt-3 rounded-full bg-primary px-5 py-2.5 text-xs font-black text-primary-foreground active:scale-95">
-            Start Round {seriesRound + 1}
+          <button type="button" disabled={busy || game.status !== "active" || !me} onClick={() => void advanceRound()} className="mt-3 rounded-full bg-primary px-5 py-2.5 text-xs font-black text-primary-foreground active:scale-95">
+            {busy ? "Saving…" : `Start Round ${seriesRound + 1}`}
           </button>
         </div>
       ) : (
         <p className="mt-3 text-center text-[11px] text-white/50">
-          You are {myMark === "R" ? "red" : "yellow"} — tap a column to drop.
+          {busy ? "Saving move…" : finished ? "Match complete" : myTurn ? `You are ${myMark === "R" ? "red" : "yellow"} — tap a column to drop.` : "Waiting for opponent…"}
         </p>
       )}
       <PendingChallengeGate
