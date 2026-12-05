@@ -22,9 +22,9 @@ import {
 } from "./sugar-rush-map";
 
 export const MAX_HEARTS = 3;
-export const PLAYER_SPEED = 190;
-export const CAVITY_BASE_SPEED = 158;
-export const CAVITY_CHASE_SPEED = 182;
+export const PLAYER_SPEED = 215;
+export const CAVITY_BASE_SPEED = 175;
+export const CAVITY_CHASE_SPEED = 200;
 export const RUSH_DURATION = 7;
 export const RUSH_SPEED_MUL = 1.55;
 export const HIT_INVULN = 1.4;
@@ -63,6 +63,7 @@ type Mover = { from: Cell; to: Cell; edgeT: number; heading: Dir | null };
 
 export type SugarRushMazeState = {
   map: CandyCityMap;
+  stage: number;
   status: SugarRushStatus;
   t: number;
 
@@ -155,13 +156,14 @@ function findTunnel(map: CandyCityMap, cell: Cell) {
   return null;
 }
 
-export function initialSugarRushMaze(): SugarRushMazeState {
-  const map = buildCandyCity();
+export function initialSugarRushMaze(stage = 1): SugarRushMazeState {
+  const map = buildCandyCity(stage);
   const chocolateBlockOpen: Record<string, boolean> = {};
   for (const h of map.hazards) if (h.kind === "chocolateBlock") chocolateBlockOpen[h.id] = true;
 
   return {
     map,
+    stage,
     status: "playing",
     t: 0,
     player: makeMover(map.start),
@@ -514,7 +516,7 @@ function tickCavity(st: SugarRushMazeState, dt: number) {
     else if (cav.searchTimer <= 0) cav.mode = "patrol";
   }
 
-  const base = cav.mode === "chase" ? CAVITY_CHASE_SPEED : CAVITY_BASE_SPEED;
+  const base = (cav.mode === "chase" ? CAVITY_CHASE_SPEED : CAVITY_BASE_SPEED) * (1 + (st.stage - 1) * .035);
   const speed = base * (activeKind(st, "freeze") ? 0.35 : 1);
   moveCavity(st, dt, speed, playerCell);
 }
@@ -686,4 +688,10 @@ export function scoreRun(st: SugarRushMazeState): SugarRushScore {
     elapsedMs: Math.round(st.t * 1000),
     heartsRemaining: st.hearts,
   };
+}
+
+/** Preserve the campaign totals while resetting the maze, hazards and checkpoints. */
+export function advanceSugarRushStage(st: SugarRushMazeState): SugarRushMazeState {
+  if (st.status !== "complete" || st.stage >= 3) return st;
+  return { ...initialSugarRushMaze(st.stage + 1), score: st.score + 250, treatsCollected: st.treatsCollected, rushActivations: st.rushActivations, t: st.t, hearts: Math.max(1, st.hearts), invuln: HIT_INVULN };
 }
