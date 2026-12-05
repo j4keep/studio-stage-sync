@@ -43,7 +43,7 @@ type Props = {
  */
 const SafetyRouteShell = ({ children, showThemePicker, onThemeComplete }: Props) => {
   const { user, signOut } = useAuth();
-  const { policy, loading, refresh, ensurePolicyFromDob, markYouthWelcomeSeen } = useSafetyBalance();
+  const { policy, loading, error, refresh, ensurePolicyFromDob, markYouthWelcomeSeen } = useSafetyBalance();
 
   if (loading) {
     return (
@@ -51,6 +51,10 @@ const SafetyRouteShell = ({ children, showThemePicker, onThemeComplete }: Props)
         <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
+  }
+
+  if (error) {
+    return <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6 text-center"><Shield className="w-8 h-8 text-primary" /><h1 className="text-xl font-bold">Could not verify account safety settings</h1><p className="text-sm text-muted-foreground">Reconnect to YAJ to continue. Your existing age and parental settings have not been changed.</p><button onClick={()=>void refresh()} className="rounded-xl bg-primary px-5 py-3 text-primary-foreground">Try again</button><AccountAgeSupport /><button onClick={()=>void signOut()} className="text-sm underline">Sign out</button></div>;
   }
 
   if (policy?.age_band === "under_13") {
