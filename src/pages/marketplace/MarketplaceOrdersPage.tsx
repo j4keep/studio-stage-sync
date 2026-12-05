@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ export default function MarketplaceOrdersPage() {
   const [orders, setOrders] = useState<MarketplaceCart[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const actionLock=useRef(false);
   const [fee, setFee] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -38,24 +39,31 @@ export default function MarketplaceOrdersPage() {
   }, [load]);
 
   const act = async (cart: MarketplaceCart, status: "approved" | "ready" | "completed" | "cancelled") => {
+    if(actionLock.current)return;
+    const parsed = Number(fee[cart.id]);
+    if(fee[cart.id]?.trim() && (!Number.isFinite(parsed)||parsed<0))return toast.error("Enter a valid nonnegative delivery fee");
+    actionLock.current=true;
     setBusy(cart.id);
     try {
-      const parsed = Number(fee[cart.id]);
       await setCartStatus(cart.id, status, Number.isFinite(parsed) && fee[cart.id] ? parsed : undefined);
       toast.success(status === "cancelled" ? "Order cancelled" : "Order updated");
       await load();
     } catch (e: any) {
       toast.error(e?.message || "Could not update order");
     } finally {
+      actionLock.current=false;
       setBusy(null);
     }
   };
 
   /** Seller's own confirmation — closes the sale and lets the buyer rate them. */
   const complete = async (cart: MarketplaceCart) => {
+    if(actionLock.current)return;
+    const parsed = Number(fee[cart.id]);
+    if(fee[cart.id]?.trim() && (!Number.isFinite(parsed)||parsed<0))return toast.error("Enter a valid nonnegative delivery fee");
+    actionLock.current=true;
     setBusy(cart.id);
     try {
-      const parsed = Number(fee[cart.id]);
       if (Number.isFinite(parsed) && fee[cart.id]) await setCartStatus(cart.id, "approved", parsed);
       await completeCart(cart.id);
       toast.success("Sale completed — the buyer can now rate you");
@@ -63,6 +71,7 @@ export default function MarketplaceOrdersPage() {
     } catch (e: any) {
       toast.error(e?.message || "Could not complete this sale");
     } finally {
+      actionLock.current=false;
       setBusy(null);
     }
   };
