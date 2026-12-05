@@ -2540,6 +2540,42 @@ export type Database = {
         }
         Relationships: []
       }
+      job_applicant_notes: {
+        Row: {
+          application_id: string
+          created_at: string
+          employer_id: string
+          note: string
+          shortlisted: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          application_id: string
+          created_at?: string
+          employer_id: string
+          note?: string
+          shortlisted?: boolean
+          updated_at?: string
+        }
+        Update: {
+          application_id?: string
+          created_at?: string
+          employer_id?: string
+          note?: string
+          shortlisted?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_applicant_notes_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: true
+            referencedRelation: "job_applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_applications: {
         Row: {
           address: string | null
@@ -7024,6 +7060,20 @@ export type Database = {
         Args: { p_days: number; p_now: string; p_user: string }
         Returns: Json
       }
+      yaj_pro_applicant_organizer: { Args: { p_job_id: string }; Returns: Json }
+      yaj_pro_bulk_set_listing_status: {
+        Args: { p_action: string; p_listing_ids: string[] }
+        Returns: Json
+      }
+      yaj_pro_set_applicant_organizer: {
+        Args: {
+          p_application_id: string
+          p_note: string
+          p_shortlisted: boolean
+        }
+        Returns: Json
+      }
+      yaj_pro_tools_access: { Args: Record<PropertyKey, never>; Returns: Json }
       yaj_upsert_circle_content: {
         Args: { p_row: Json }
         Returns: {

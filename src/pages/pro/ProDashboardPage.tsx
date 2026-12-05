@@ -39,6 +39,7 @@ const SECTIONS: Section[] = [
   { id: "events", label: "Events", sub: "Manage events & RSVPs", icon: CalendarDays, route: "/pro/events", ready: true },
   { id: "radio", label: "Radio", sub: "Songs, playlists & rotation", icon: Radio, route: "/my-songs", ready: true },
   { id: "tv", label: "YAJ TV", sub: "Videos & shows you publish", icon: Tv, route: "/my-videos", ready: true },
+  { id: "bulk-listings", label: "Bulk listing manager", sub: "Publish or hide many listings at once", icon: Store, route: "/pro/listings", ready: true },
   { id: "analytics", label: "Pro analytics", sub: "Followers, engagement, orders & gigs", icon: BarChart3, route: "/pro/analytics", ready: true },
   { id: "wellness", label: "Wellness", sub: "Coach content & programs", icon: HeartPulse, ready: false },
   { id: "games", label: "Games", sub: "Tournaments & game rooms", icon: Gamepad2, ready: false },

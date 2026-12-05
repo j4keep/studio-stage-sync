@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Briefcase, Users, TrendingUp, Building2, BadgeCheck, ShieldCheck, ChevronDown, ChevronUp, Upload, Pencil, FileText, Video, Plus } from "lucide-react";
+import { ArrowLeft, Briefcase, Users, TrendingUp, Building2, BadgeCheck, ShieldCheck, ChevronDown, ChevronUp, Upload, Pencil, FileText, Video, Plus, Star, StickyNote } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import PostJobSheet, { type EditableJob } from "@/components/jobs/PostJobSheet";
 import ResumePreview from "@/components/jobs/ResumePreview";
 import ScheduleInterviewSheet from "@/components/jobs/ScheduleInterviewSheet";
 import { formatInterviewWhen, getInterviewInvite } from "@/lib/job-interview";
+import { loadApplicantOrganizer, saveApplicantOrganizer, proToolsErrorMessage, PRO_NOTE_MAX } from "@/lib/pro-tools";
 
 type JobStat = {
   id: string;
@@ -41,6 +42,13 @@ export default function EmployerDashboardPage() {
   const [showEditSheet, setShowEditSheet] = useState(false);
   const [showCreateSheet, setShowCreateSheet] = useState(false);
   const [interviewApp, setInterviewApp] = useState<any | null>(null);
+  // Pro applicant organizer: private shortlist and notes. null = unknown, false = not on Pro.
+  const [organizerOn, setOrganizerOn] = useState<boolean | null>(null);
+  const [organizer, setOrganizer] = useState<Record<string, { shortlisted: boolean; note: string }>>({});
+  const [shortlistOnly, setShortlistOnly] = useState(false);
+  const [noteApp, setNoteApp] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [savingOrganizer, setSavingOrganizer] = useState<string | null>(null);
 
   const loadJobs = async () => {
     if (!user) return;
@@ -101,8 +109,44 @@ export default function EmployerDashboardPage() {
     toast.success("Verification requested — we'll review shortly");
   };
 
+  const loadOrganizer = async (jobId: string) => {
+    setOrganizer({});
+    setShortlistOnly(false);
+    setNoteApp(null);
+    try {
+      const res = await loadApplicantOrganizer(jobId);
+      if (res.allowed === false) return setOrganizerOn(false);
+      setOrganizerOn(true);
+      setOrganizer(Object.fromEntries((res.items ?? []).map((i) => [i.application_id, { shortlisted: i.shortlisted, note: i.note }])));
+    } catch {
+      // The organizer is an extra: if it can't load, the applicant list still works.
+      setOrganizerOn(null);
+    }
+  };
+
+  const saveOrganizer = async (appId: string, shortlisted: boolean, note: string) => {
+    if (savingOrganizer) return false;
+    setSavingOrganizer(appId);
+    try {
+      const res = await saveApplicantOrganizer(appId, shortlisted, note);
+      if (res.allowed === false) {
+        setOrganizerOn(false);
+        toast.error("Shortlist and private notes are part of YAJ Pro. Nothing was saved.");
+        return false;
+      }
+      setOrganizer((prev) => ({ ...prev, [appId]: { shortlisted: !!res.shortlisted, note: res.note ?? "" } }));
+      return true;
+    } catch (err) {
+      toast.error(proToolsErrorMessage(err));
+      return false;
+    } finally {
+      setSavingOrganizer(null);
+    }
+  };
+
   const loadApps = async (jobId: string) => {
     setExpandedApp(null);
+    void loadOrganizer(jobId);
     const { data } = await (supabase as any).rpc("yaj_employer_applications", { p_job_id: jobId });
     const rows = ((data ?? []) as any[]).filter(Boolean);
     const ids = Array.from(new Set(rows.filter((a) => !a.anonymous_mode).map((a: any) => a.applicant_id)));
@@ -320,8 +364,32 @@ export default function EmployerDashboardPage() {
                     </div>
                     {apps.length === 0 ? (
                       <p className="text-xs text-muted-foreground py-2">No applicants yet.</p>
-                    ) : apps.map((a) => {
+                    ) : (
+                      <>
+                        {organizerOn === true && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[10px] text-muted-foreground">Shortlist marks and notes are private to you. Applicants never see them.</p>
+                            <button
+                              type="button"
+                              aria-pressed={shortlistOnly}
+                              onClick={() => setShortlistOnly((v) => !v)}
+                              className={`h-8 px-3 rounded-full border text-[11px] font-bold inline-flex items-center gap-1 ${shortlistOnly ? "bg-primary text-primary-foreground border-primary" : "bg-muted border-border"}`}
+                            >
+                              <Star className="w-3 h-3" /> Shortlisted only
+                            </button>
+                          </div>
+                        )}
+                        {organizerOn === false && (
+                          <p className="text-[10px] text-muted-foreground">A private shortlist and notes on applicants are part of YAJ Pro, which is not on sale yet.</p>
+                        )}
+                        {organizerOn === true && shortlistOnly && !apps.some((x) => organizer[x.id]?.shortlisted) && (
+                          <p className="text-xs text-muted-foreground py-2">No shortlisted applicants for this job yet.</p>
+                        )}
+                      </>
+                    )}
+                    {apps.filter((a) => !(organizerOn === true && shortlistOnly) || organizer[a.id]?.shortlisted).map((a) => {
                       const open = expandedApp === a.id;
+                      const org = organizer[a.id] ?? { shortlisted: false, note: "" };
                       return (
                         <div key={a.id} className="rounded-xl bg-card border border-border overflow-hidden">
                           <div className="p-3 space-y-2">
@@ -334,6 +402,18 @@ export default function EmployerDashboardPage() {
                                 <p className="text-sm font-bold truncate">{a.full_name ?? a.applicant?.display_name ?? "Applicant"}</p>
                                 <p className="text-[10px] text-muted-foreground">{timeAgo(a.created_at)}</p>
                               </button>
+                              {organizerOn === true && (
+                                <button
+                                  type="button"
+                                  aria-pressed={org.shortlisted}
+                                  aria-label={org.shortlisted ? "Remove from shortlist" : "Add to shortlist"}
+                                  disabled={savingOrganizer === a.id}
+                                  onClick={() => saveOrganizer(a.id, !org.shortlisted, org.note)}
+                                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 disabled:opacity-60 ${org.shortlisted ? "bg-amber-500/20 text-amber-600" : "bg-muted text-muted-foreground"}`}
+                                >
+                                  <Star className="w-4 h-4" fill={org.shortlisted ? "currentColor" : "none"} />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setExpandedApp(open ? null : a.id)}
@@ -378,6 +458,46 @@ export default function EmployerDashboardPage() {
                                 </span>
                               )}
                             </div>
+                            {organizerOn === true && (
+                              noteApp === a.id ? (
+                                <div className="space-y-1.5">
+                                  <textarea
+                                    value={noteDraft}
+                                    onChange={(e) => setNoteDraft(e.target.value)}
+                                    maxLength={PRO_NOTE_MAX}
+                                    rows={3}
+                                    aria-label="Private note"
+                                    placeholder="Private note (only you can see this)"
+                                    className="w-full rounded-xl bg-muted border border-border p-2 text-xs outline-none"
+                                  />
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] text-muted-foreground" translate="no">{noteDraft.length}/{PRO_NOTE_MAX}</span>
+                                    <div className="flex gap-2">
+                                      <button type="button" onClick={() => setNoteApp(null)} className="h-8 px-3 rounded-full bg-muted border border-border text-[11px] font-bold">Cancel</button>
+                                      <button
+                                        type="button"
+                                        disabled={savingOrganizer === a.id}
+                                        onClick={async () => { if (await saveOrganizer(a.id, org.shortlisted, noteDraft)) { setNoteApp(null); toast.success("Private note saved"); } }}
+                                        className="h-8 px-3 rounded-full bg-primary text-primary-foreground text-[11px] font-bold disabled:opacity-60"
+                                      >
+                                        Save note
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => { setNoteApp(a.id); setNoteDraft(org.note); }}
+                                  className="w-full text-left rounded-xl bg-muted/60 border border-border px-2.5 py-2 text-[11px] inline-flex items-start gap-1.5"
+                                >
+                                  <StickyNote className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted-foreground" />
+                                  {org.note
+                                    ? <span className="whitespace-pre-wrap break-words" translate="no">{org.note}</span>
+                                    : <span className="font-semibold text-muted-foreground">Add a private note</span>}
+                                </button>
+                              )
+                            )}
                             {getInterviewInvite(a) && (
                               <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-2.5 space-y-2">
                                 <p className="text-[10px] text-muted-foreground">

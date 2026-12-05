@@ -138,6 +138,7 @@ import JobPreferencesPage from "./pages/JobPreferencesPage";
 import EmployerDashboardPage from "./pages/EmployerDashboardPage";
 import ProDashboardPage from "./pages/pro/ProDashboardPage";
 import ProAnalyticsPage from "./pages/pro/ProAnalyticsPage";
+import ProListingsPage from "./pages/pro/ProListingsPage";
 import ProOpportunitiesDashboardPage from "./pages/pro/ProOpportunitiesDashboardPage";
 import ProEventsDashboardPage from "./pages/pro/ProEventsDashboardPage";
 import JobInterviewPage from "./pages/JobInterviewPage";
@@ -456,6 +457,7 @@ const ProtectedRoutes = () => {
         <Route path="/pro/opportunities" element={<ProOpportunitiesDashboardPage />} />
         <Route path="/pro/events" element={<ProEventsDashboardPage />} />
         <Route path="/pro/analytics" element={<ProAnalyticsPage />} />
+        <Route path="/pro/listings" element={<ProListingsPage />} />
         <Route path="/communities" element={<Navigate to="/circle" replace />} />
         <Route path="/tv" element={<Navigate to="/explore" replace />} />
         <Route path="/tv/*" element={<Navigate to="/explore" replace />} />
