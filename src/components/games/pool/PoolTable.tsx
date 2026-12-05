@@ -211,37 +211,49 @@ function PowerSlider({
     const el = trackRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    if (rect.height <= 0) return;
     const t = 1 - Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
     valueRef.current = t;
     setFill(t);
     onChange(t);
   };
 
-  const handleDown = (e: React.PointerEvent) => {
-    if (disabled) return;
+  const pointerRef = useRef<number | null>(null);
+  const handleDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || pointerRef.current !== null || e.button !== 0) return;
     e.preventDefault();
+    pointerRef.current = e.pointerId;
     draggingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
     update(e.clientY);
-    const move = (ev: PointerEvent) => {
-      if (!draggingRef.current || ev.pointerId !== e.pointerId) return;
-      ev.preventDefault();
-      update(ev.clientY);
-    };
-    const up = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
-      draggingRef.current = false;
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      if (ev.type === "pointerup") onRelease(valueRef.current);
-      else onChange(0);
-      valueRef.current = 0;
-      setFill(0);
-    };
-    window.addEventListener("pointermove", move, { passive: false });
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
   };
+  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerRef.current !== e.pointerId || !draggingRef.current || disabled) return;
+    e.preventDefault();
+    update(e.clientY);
+  };
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>, shoot: boolean) => {
+    if (pointerRef.current !== e.pointerId) return;
+    if (shoot && !disabled) update(e.clientY);
+    const power = valueRef.current;
+    pointerRef.current = null;
+    draggingRef.current = false;
+    valueRef.current = 0;
+    setFill(0);
+    onChange(0);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (shoot && !disabled) onRelease(power);
+  };
+  useEffect(() => {
+    if (!disabled) return;
+    const pointer = pointerRef.current;
+    pointerRef.current = null;
+    draggingRef.current = false;
+    valueRef.current = 0;
+    setFill(0);
+    onChange(0);
+    if (pointer !== null && trackRef.current?.hasPointerCapture(pointer)) trackRef.current.releasePointerCapture(pointer);
+  }, [disabled]);
 
   return (
     <div className="flex h-full min-h-0 flex-col items-center gap-0.5">
@@ -254,7 +266,11 @@ function PowerSlider({
       <div
         ref={trackRef}
         onPointerDown={handleDown}
-        className="relative w-5 flex-1 touch-none overflow-hidden rounded-full border border-black/40"
+        onPointerMove={handleMove}
+        onPointerUp={e => finishDrag(e, true)}
+        onPointerCancel={e => finishDrag(e, false)}
+        onLostPointerCapture={e => finishDrag(e, false)}
+        className="relative w-7 flex-1 touch-none overflow-hidden rounded-full border border-black/40"
         style={{
           touchAction: "none",
           opacity: disabled ? 0.45 : 1,
@@ -605,16 +621,16 @@ export default function PoolTable({
         }
 
         // Cue stick pulled back opposite the shot direction, charge driven by the side slider.
-        const pull = 18 + st.power * 150;
-        const tipGap = 10;
+        const pull = 8 + Math.max(0, Math.min(1, st.power)) * 110;
+        const tipGap = BALL_DRAW_R + pull;
         const dx = Math.cos(st.aimAngle);
         const dy = Math.sin(st.aimAngle);
         const tipX = cuePos.x - dx * tipGap;
         const tipY = cuePos.y - dy * tipGap;
-        const buttX = cuePos.x - dx * (tipGap + pull + 210);
-        const buttY = cuePos.y - dy * (tipGap + pull + 210);
-        const midX = cuePos.x - dx * (tipGap + pull);
-        const midY = cuePos.y - dy * (tipGap + pull);
+        const buttX = cuePos.x - dx * (tipGap + 228);
+        const buttY = cuePos.y - dy * (tipGap + 228);
+        const midX = cuePos.x - dx * (tipGap + 9);
+        const midY = cuePos.y - dy * (tipGap + 9);
         ctx.save();
         ctx.lineCap = "round";
         const stickGrad = ctx.createLinearGradient(buttX, buttY, midX, midY);
