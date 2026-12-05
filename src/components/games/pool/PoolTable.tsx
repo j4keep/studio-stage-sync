@@ -18,7 +18,7 @@ import {
 } from "@/lib/pool";
 import { poolSfx } from "@/lib/pool-sfx";
 
-const RAIL = 46;
+const RAIL = 32;
 const WORLD_W = TABLE_W + RAIL * 2;
 const WORLD_H = TABLE_H + RAIL * 2;
 const PLAYBACK_STEPS_PER_TICK = 5;
@@ -95,7 +95,7 @@ function BallDot({ id, potted }: { id: number; potted: boolean }) {
   const stripe = isStripe(id);
   return (
     <span
-      className="relative flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[7.5px] font-black transition-opacity"
+      className="relative flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-full text-[7.5px] font-black transition-opacity"
       style={{
         background: stripe
           ? `linear-gradient(90deg, ${BALL_COLORS[id]} 30%, #f5f2ea 30% 70%, ${BALL_COLORS[id]} 70%)`
@@ -120,7 +120,7 @@ function BallTrackerRow({ group, balls, align }: { group: Group | null; balls: B
   const ids = groupBallIds(group);
   return (
     <div
-      className="grid grid-cols-2 gap-[3px]"
+      className="grid grid-cols-3 gap-[2px]"
       style={{ justifyItems: align === "right" ? "end" : "start", justifyContent: align === "right" ? "end" : "start" }}
     >
       {ids.map((id) => (
@@ -152,10 +152,10 @@ function PoolPod({
   /** Small glowing status pill shown under the pod instead of ever putting text on the table. */
   badge?: string;
 }) {
-  const avatarDim = size === "sm" ? "h-9 w-9" : "h-10 w-10";
+  const avatarDim = size === "sm" ? "h-7 w-7" : "h-10 w-10";
   return (
-    <div className={`flex flex-col gap-1 ${align === "right" ? "items-end text-right" : "items-start"}`}>
-      <div className={`flex items-center gap-1.5 ${align === "right" ? "flex-row-reverse" : ""}`}>
+    <div className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
+      <div className="flex w-full min-w-0 flex-col items-center gap-0.5">
         <div className="relative shrink-0">
           <div
             className={`flex items-center justify-center overflow-hidden rounded-full p-[2px] ${avatarDim}`}
@@ -176,7 +176,7 @@ function PoolPod({
           </div>
           {active && <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-[#0c1a12] bg-primary" />}
         </div>
-        <p className="max-w-[9ch] truncate text-[11px] font-black leading-tight text-white">{name}</p>
+        <p title={name} className="max-w-full truncate text-[10px] font-black leading-tight text-white">{name}</p>
       </div>
       <BallTrackerRow group={group} balls={balls} align={align} />
       {badge && (
@@ -764,8 +764,8 @@ export default function PoolTable({
         background: "radial-gradient(90% 80% at 50% 0%, hsl(210 45% 16%) 0%, hsl(220 45% 9%) 45%, hsl(226 45% 5%) 100%)",
         // iPhones show this in landscape with the notch/home-indicator on a side edge —
         // keep every control clear of it instead of letting the rounded corners eat it.
-        paddingLeft: "max(0.4rem, env(safe-area-inset-left))",
-        paddingRight: "max(0.4rem, env(safe-area-inset-right))",
+        paddingLeft: "max(2px, env(safe-area-inset-left))",
+        paddingRight: "max(2px, env(safe-area-inset-right))",
         paddingTop: "env(safe-area-inset-top)",
         paddingBottom: "env(safe-area-inset-bottom)",
       }}
@@ -773,8 +773,8 @@ export default function PoolTable({
       {/* Full-height play surface. The opponent HUD and the power slider used to be two
           independently right-anchored elements that could overlap depending on content
           height — they're now one column, stacked top-to-bottom, so that's impossible. */}
-      <div className="flex h-full w-full items-stretch justify-center gap-1.5 px-0.5">
-        <div className="flex w-[clamp(72px,12vw,130px)] shrink-0 flex-col items-start pt-2"><PoolPod
+      <div className="grid h-full min-h-0 w-full grid-cols-[clamp(52px,8vw,76px)_minmax(0,1fr)_clamp(56px,8vw,80px)] items-stretch gap-1">
+        <div className="flex min-w-0 flex-col items-center pt-1"><PoolPod
           name={myName}
           avatarUrl={myAvatar}
           group={myGroup}
@@ -783,10 +783,10 @@ export default function PoolTable({
           size="sm"
           badge={myTurn && !finished ? (ballInHand ? "Place cue ball" : "Your turn") : undefined}
         /></div>
-        <div ref={wrapRef} className="flex min-w-0 h-full flex-1 items-center justify-center">
+        <div ref={wrapRef} className="flex min-h-0 min-w-0 h-full items-center justify-center overflow-hidden">
           <canvas ref={canvasRef} className="touch-none" style={{ touchAction: "none" }} />
         </div>
-        <div className="flex h-full shrink-0 flex-col items-end gap-1 py-1.5">
+        <div className="flex h-full min-h-0 min-w-0 flex-col items-center gap-1 py-1">
           <div className="flex shrink-0 items-center gap-1">
             <GameMenu
               triggerClassName="flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-white active:scale-95"
@@ -810,7 +810,7 @@ export default function PoolTable({
             size="sm"
             badge={!myTurn && !finished ? "Their turn" : undefined}
           />
-          <div className="flex min-h-0 flex-1 flex-col items-center pb-1">
+          <div className="flex w-full min-h-0 flex-1 flex-col items-center pb-1">
             <PowerSlider disabled={!canShoot} onChange={handlePowerChange} onRelease={handlePowerRelease} />
           </div>
         </div>
