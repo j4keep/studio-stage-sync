@@ -82,7 +82,7 @@ const ProfilePage = () => {
         .select("display_name, avatar_url, banner_url")
         .eq("user_id", user.id)
         .single(),
-      countActiveSocialFollows(user.id),
+      countActiveSocialFollows(user.id).catch(() => null),
       (supabase as any).from("posts").select("id", { count: "exact", head: true }).eq("user_id", user.id),
       (supabase as any).from("circle_contents").select("id", { count: "exact", head: true }).eq("author_id", user.id),
       (supabase as any).from("posts").select("views").eq("user_id", user.id).eq("media_type", "video"),
@@ -100,9 +100,11 @@ const ProfilePage = () => {
       });
     }
 
-    setFollowerCount(compactNumber(followers.followers));
-    setFollowingCount(compactNumber(followers.following));
-    setPostCount(compactNumber((posts.count || 0) + (circlePosts.count || 0) + (standaloneVideos.count || 0)));
+    if (followers) {
+      setFollowerCount(compactNumber(followers.followers));
+      setFollowingCount(compactNumber(followers.following));
+    }
+    if (!posts.error && !circlePosts.error && !standaloneVideos.error) setPostCount(compactNumber((posts.count || 0) + (circlePosts.count || 0) + (standaloneVideos.count || 0)));
 
     let views = 0;
     (postViews || []).forEach((post: any) => {
@@ -149,7 +151,8 @@ const ProfilePage = () => {
   }, [refreshProfile, user]);
 
   const handleShare = async () => {
-    const shareUrl = window.location.href;
+    if (!user) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}#/artist/${encodeURIComponent(user.id)}`;
     try {
       if (navigator.share) {
         await navigator.share({ title: "My YAJ profile", url: shareUrl });
