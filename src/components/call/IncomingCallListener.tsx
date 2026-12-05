@@ -4,6 +4,7 @@ import { Phone, PhoneOff, Video } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { parseCallInvite, type MessageCallKind } from "@/lib/message-call";
+import { isBlockedBetween } from "@/lib/blocks";
 import { startRing, stopRing } from "@/lib/call-ring";
 
 type Incoming = {
@@ -21,6 +22,8 @@ export default function IncomingCallListener() {
   const convIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    setIncoming(null);
+    convIdsRef.current.clear();
     if (!user) return;
     let cancelled = false;
     (async () => {
@@ -46,7 +49,7 @@ export default function IncomingCallListener() {
           };
           if (row.sender_id === user.id) return;
           const invite = parseCallInvite(row.content);
-          if (!invite) return;
+          if (!invite || invite.conversationId !== row.conversation_id || cancelled) return;
           if (!convIdsRef.current.has(row.conversation_id)) {
             const { data } = await supabase
               .from("conversation_participants")
@@ -59,17 +62,19 @@ export default function IncomingCallListener() {
           }
           if (row.created_at && Date.now() - new Date(row.created_at).getTime() > 60_000) return;
 
+          if (await isBlockedBetween(user.id,row.sender_id) || cancelled) return;
           const { data: prof } = await supabase
             .from("profiles")
             .select("display_name")
             .eq("user_id", row.sender_id)
             .maybeSingle();
 
-          setIncoming({
+          if(cancelled)return;
+          setIncoming(current => current ?? ({
             conversationId: row.conversation_id,
             kind: invite.kind,
             callerName: prof?.display_name || "Someone",
-          });
+          }));
         },
       )
       .subscribe();
