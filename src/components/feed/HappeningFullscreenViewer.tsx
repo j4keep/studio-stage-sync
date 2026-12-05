@@ -14,6 +14,26 @@ export default function HappeningFullscreenViewer({
   const railRef = useRef<HTMLDivElement>(null);
   const recordedIdsRef = useRef<Set<string>>(new Set());
   const [index, setIndex] = useState(startIndex);
+  const activeId = useRef(items[startIndex]?.id);
+  const advanced = useRef(new Set<string>());
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const sync = () => {
+      rail.querySelectorAll<HTMLVideoElement>("video").forEach(video => {
+        if (video.dataset.slide === String(index) && document.visibilityState === "visible") {
+          void video.play().catch(() => {});
+        } else video.pause();
+      });
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => { document.removeEventListener("visibilitychange", sync); rail.querySelectorAll("video").forEach(v => v.pause()); };
+  }, [index, items]);
+  useEffect(() => {
+    const next = items.findIndex(item => item.id === activeId.current);
+    if (next >= 0 && next !== index) { setIndex(next); railRef.current?.children.item(next)?.scrollIntoView({block:"start",behavior:"instant"}); }
+  }, [items]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("feed-nav-toggle", { detail: { hidden: true } }));
@@ -32,6 +52,7 @@ export default function HappeningFullscreenViewer({
   const move = (next: number) => {
     const position = Math.max(0, Math.min(items.length - 1, next));
     railRef.current?.children.item(position)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    activeId.current = items[position]?.id;
     setIndex(position);
   };
 
@@ -44,12 +65,13 @@ export default function HappeningFullscreenViewer({
       <div ref={railRef} className="h-full w-full snap-y snap-mandatory overflow-y-auto overscroll-contain scrollbar-hide"
         onScroll={(event) => {
           const el = event.currentTarget;
-          if (el.clientHeight) setIndex(Math.min(items.length - 1, Math.round(el.scrollTop / el.clientHeight)));
+          if (el.clientHeight) { const next = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / el.clientHeight))); activeId.current=items[next]?.id;setIndex(next); }
         }}>
         {items.map((item, i) => (
           <section key={item.id} className="relative flex h-full w-full snap-start snap-always flex-col items-center justify-center overflow-hidden bg-black">
             {item.previewVideoUrl && Math.abs(i - index) <= 1 ? (
-              <video key={item.id} src={item.previewVideoUrl} poster={item.coverUrl || undefined} controls playsInline loop autoPlay={i === index}
+              <video key={item.id} src={item.previewVideoUrl} poster={item.coverUrl || undefined} controls playsInline data-slide={i} preload={i === index ? "auto" : "metadata"}
+                onEnded={() => { if (i !== index || advanced.current.has(item.id) || i >= items.length-1) return; advanced.current.add(item.id); move(i+1); }}
                 onTimeUpdate={(e) => {
                   const video = e.currentTarget;
                   if (i !== index || item.kind !== "post" || video.paused ||
