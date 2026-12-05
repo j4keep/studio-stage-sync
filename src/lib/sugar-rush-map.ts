@@ -134,11 +134,14 @@ function carvePlaza(cells: MazeCell[], topLeft: Cell, w: number, h: number): Cel
   return plazaCells;
 }
 
-let cached: CandyCityMap | null = null;
+const cached = new Map<number, CandyCityMap>();
+export const SUGAR_STAGES = ["Candy City", "Chocolate Factory", "Dr. Cavity’s Kingdom"] as const;
 
-export function buildCandyCity(): CandyCityMap {
-  if (cached) return cached;
-  const rng = makeRng(0xc4dd7);
+export function buildCandyCity(stage = 1): CandyCityMap {
+  const level = Math.max(1, Math.min(3, Math.floor(stage)));
+  const existing = cached.get(level);
+  if (existing) return existing;
+  const rng = makeRng(0xc4dd7 + (level - 1) * 7919);
   const cells = generateGrid(rng);
 
   const start: Cell = { c: 1, r: 1 };
@@ -245,7 +248,7 @@ export function buildCandyCity(): CandyCityMap {
   ];
   for (const g of gemSpots) collectibles.push({ id: `gem${gi++}`, kind: "frostingGem", c: g.c, r: g.r });
 
-  cached = {
+  const map: CandyCityMap = {
     cols: COLS,
     rows: ROWS,
     cellSize: CELL,
@@ -261,7 +264,8 @@ export function buildCandyCity(): CandyCityMap {
     hazards,
     cartPath,
   };
-  return cached;
+  cached.set(level, map);
+  return map;
 }
 
 export function cellIndex(c: number, r: number) {
