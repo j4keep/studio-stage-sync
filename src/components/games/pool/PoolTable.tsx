@@ -203,104 +203,90 @@ function PowerSlider({
   onRelease: (power: number) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const draggingRef = useRef(false);
+  const drag = useRef<{ id: number; startY: number; travel: number } | null>(null);
   const valueRef = useRef(0);
+  const callbacks = useRef({ disabled, onChange, onRelease });
+  callbacks.current = { disabled, onChange, onRelease };
   const [fill, setFill] = useState(0);
 
-  const update = (clientY: number) => {
+  const reset = () => {
+    drag.current = null;
+    valueRef.current = 0;
+    setFill(0);
+    callbacks.current.onChange(0);
+  };
+
+  // Keep the whole rail touchable. Use relative movement so the player can
+  // grab anywhere on the cue and pull back without hunting for a tiny handle.
+  useEffect(() => {
     const el = trackRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.height <= 0) return;
-    const t = 1 - Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-    valueRef.current = t;
-    setFill(t);
-    onChange(t);
-  };
-
-  const pointerRef = useRef<number | null>(null);
-  const handleDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || pointerRef.current !== null || e.button !== 0) return;
-    e.preventDefault();
-    pointerRef.current = e.pointerId;
-    draggingRef.current = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    update(e.clientY);
-  };
-  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (pointerRef.current !== e.pointerId || !draggingRef.current || disabled) return;
-    e.preventDefault();
-    update(e.clientY);
-  };
-  const finishDrag = (e: React.PointerEvent<HTMLDivElement>, shoot: boolean) => {
-    if (pointerRef.current !== e.pointerId) return;
-    if (shoot && !disabled) update(e.clientY);
-    const power = valueRef.current;
-    pointerRef.current = null;
-    draggingRef.current = false;
-    valueRef.current = 0;
-    setFill(0);
-    onChange(0);
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    if (shoot && !disabled) onRelease(power);
-  };
-  useEffect(() => {
-    if (!disabled) return;
-    const pointer = pointerRef.current;
-    pointerRef.current = null;
-    draggingRef.current = false;
-    valueRef.current = 0;
-    setFill(0);
-    onChange(0);
-    if (pointer !== null && trackRef.current?.hasPointerCapture(pointer)) trackRef.current.releasePointerCapture(pointer);
-  }, [disabled]);
+    const update = (y: number) => {
+      const current = drag.current;
+      if (!current || callbacks.current.disabled) return;
+      const power = Math.min(1, Math.abs(y - current.startY) / current.travel);
+      valueRef.current = power;
+      setFill(power);
+      callbacks.current.onChange(power);
+    };
+    const down = (e: PointerEvent) => {
+      if (callbacks.current.disabled || drag.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      drag.current = { id: e.pointerId, startY: e.clientY, travel: Math.max(40, el.getBoundingClientRect().height * .72) };
+      valueRef.current = 0;
+      callbacks.current.onChange(0);
+    };
+    const move = (e: PointerEvent) => {
+      if (drag.current?.id !== e.pointerId) return;
+      e.preventDefault();
+      update(e.clientY);
+    };
+    const up = (e: PointerEvent) => {
+      if (drag.current?.id !== e.pointerId) return;
+      e.preventDefault();
+      if (e.type === "pointerup") update(e.clientY);
+      const power = valueRef.current;
+      const shoot = e.type === "pointerup" && !callbacks.current.disabled && power > .05;
+      reset();
+      if (shoot) callbacks.current.onRelease(power);
+    };
+    const cancel = () => { if (drag.current) reset(); };
+    el.addEventListener("pointerdown", down, { passive: false });
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up, { passive: false });
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", cancel);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", cancel);
+      drag.current = null;
+      callbacks.current.onChange(0);
+    };
+  }, []);
+  useEffect(() => { if (disabled) reset(); }, [disabled]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col items-center gap-0.5">
-      <span className="text-[7px] font-black uppercase tracking-wide text-white/45">Power</span>
-      <span
-        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/40"
-        style={{ background: "hsl(204 100% 60%)", boxShadow: "0 0 6px hsl(204 100% 60% / 0.7)" }}
-        aria-hidden="true"
-      />
-      <div
-        ref={trackRef}
-        onPointerDown={handleDown}
-        onPointerMove={handleMove}
-        onPointerUp={e => finishDrag(e, true)}
-        onPointerCancel={e => finishDrag(e, false)}
-        onLostPointerCapture={e => finishDrag(e, false)}
-        className="relative w-7 flex-1 touch-none overflow-hidden rounded-full border border-black/40"
-        style={{
-          touchAction: "none",
-          opacity: disabled ? 0.45 : 1,
-          background: "linear-gradient(180deg, #e8c78a 0%, #c99a5e 35%, #8a5a2b 70%, #5a3a1e 100%)",
-          boxShadow: "inset 0 0 6px rgba(0,0,0,0.5), 0 2px 6px rgba(0,0,0,0.4)",
-        }}
-      >
-        {/* Wood grain ticks so the track unmistakably reads as a cue. */}
-        <div className="pointer-events-none absolute inset-0 flex flex-col justify-between px-1.5 py-3 opacity-40">
-          {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className="h-px w-full bg-black/40" />
-          ))}
-        </div>
-        <div
-          className="absolute inset-x-0 bottom-0 transition-[height] duration-75"
-          style={{
-            height: `${fill * 100}%`,
-            background: "linear-gradient(0deg, hsl(204 100% 55%) 0%, #4dd0ff 55%, #ffb020 82%, #ff4d4d 100%)",
-            opacity: 0.88,
-            boxShadow: fill > 0.05 ? "0 0 14px hsl(204 100% 55% / 0.8)" : undefined,
-          }}
-        />
-        <div
-          className="absolute inset-x-0 flex h-5 -translate-y-1/2 items-center justify-center"
-          style={{ bottom: `${fill * 100}%` }}
-        >
-          <div className="h-1.5 w-[85%] rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]" />
+    <div className="flex h-full min-h-0 w-full flex-col items-center gap-0.5">
+      <span className="shrink-0 text-[8px] font-black uppercase tracking-wide text-white/60">Power</span>
+      <div ref={trackRef} aria-label="Drag to charge shot power, release to shoot" aria-disabled={disabled}
+        className="relative flex w-full min-h-[54px] flex-1 cursor-grab select-none items-stretch justify-center touch-none active:cursor-grabbing"
+        style={{ touchAction: "none", WebkitUserSelect: "none", opacity: disabled ? .45 : 1 }}>
+        <div className="pointer-events-none relative w-6 overflow-hidden rounded-full border border-black/40"
+          style={{ background: "linear-gradient(180deg, #e8c78a 0%, #c99a5e 35%, #8a5a2b 70%, #5a3a1e 100%)", boxShadow: "inset 0 0 6px rgba(0,0,0,.5)" }}>
+          <div className="absolute inset-0 flex flex-col justify-between px-1 py-2 opacity-40">
+            {Array.from({ length: 10 }).map((_, i) => <div key={i} className="h-px w-full bg-black/40" />)}
+          </div>
+          <div className="absolute inset-x-0 bottom-0" style={{ height: `${fill * 100}%`, background: "linear-gradient(0deg,#169fff,#4dd0ff,#ffb020,#ff4d4d)", opacity: .88 }} />
+          <div className="absolute inset-x-0 flex h-3 items-center justify-center" style={{ bottom: `calc(${fill * 100}% - ${fill * 12}px)` }}>
+            <div className="h-1.5 w-[85%] rounded-full bg-white shadow-[0_0_8px_white]" />
+          </div>
         </div>
       </div>
-      <span className="text-[7px] font-black uppercase tracking-wide text-white/40">{Math.round(fill * 100)}</span>
+      <span className="shrink-0 text-[9px] font-black text-white/60">{Math.round(fill * 100)}</span>
     </div>
   );
 }
@@ -827,7 +813,7 @@ export default function PoolTable({
             size="sm"
             badge={!myTurn && !finished ? "Their turn" : undefined}
           />
-          <div className="flex w-full min-h-0 flex-1 flex-col items-center pb-1">
+          <div className="relative z-10 flex w-full min-h-[76px] flex-1 flex-col items-center pb-1">
             <PowerSlider disabled={!canShoot} onChange={handlePowerChange} onRelease={handlePowerRelease} />
           </div>
         </div>
