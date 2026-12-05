@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { stopAllPageMedia } from "@/lib/stop-page-media";
+import { isBlockedBetween } from "@/lib/blocks";
 import { callRoomId } from "@/lib/message-call";
 import { startRing, stopRing } from "@/lib/call-ring";
 
@@ -28,18 +29,24 @@ export default function ChatCallPage() {
   const [remoteVideoOn, setRemoteVideoOn] = useState(false);
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const roomRef = useRef<Room | null>(null);
+  const attemptRef = useRef(0);
+  const connectingRef = useRef(false);
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (!user || !conversationId) return;
+    let cancelled = false;
+    setAllowed(false);setLoading(true);setError(null);
     (async () => {
-      setLoading(true);
-      const { data: parts } = await supabase
+      try {
+      const { data: parts, error: partsError } = await supabase
         .from("conversation_participants")
         .select("user_id")
         .eq("conversation_id", conversationId);
+      if(cancelled)return;
+      if(partsError)throw partsError;
       const ids = (parts || []).map((p) => p.user_id);
       if (!ids.includes(user.id)) {
         setError("You’re not part of this conversation");
@@ -47,22 +54,28 @@ export default function ChatCallPage() {
         return;
       }
       const otherId = ids.find((id) => id !== user.id);
+      if (!otherId || ids.length !== 2) throw new Error("This call requires two participants");
+      if (await isBlockedBetween(user.id,otherId)) throw new Error("Calling this user is restricted");
+      if(cancelled)return;
       if (otherId) {
         const { data: prof } = await supabase
           .from("profiles")
           .select("display_name")
           .eq("user_id", otherId)
           .maybeSingle();
+        if(cancelled)return;
         setPeerName(prof?.display_name || "Call");
       }
       setAllowed(true);
-      setLoading(false);
+      }catch(e:any){if(!cancelled)setError(e.message||"Could not verify call access");}
+      finally{if(!cancelled)setLoading(false);}
     })();
-  }, [user, conversationId]);
+    return ()=>{cancelled=true;};
+  }, [user?.id, conversationId]);
 
   const playRemoteAudio = async () => {
     const audio = remoteAudioRef.current;
-    if (!audio) return;
+    if (!audio || !audio.srcObject) return;
     // stopAllPageMedia() mutes every pre-existing media element and sets its
     // volume to zero. Restore output on BOTH ends of a call, especially iOS.
     audio.muted = false;
@@ -79,11 +92,13 @@ export default function ChatCallPage() {
   };
 
   const attachRemote = (room: Room) => {
+    if(roomRef.current!==room)return;
     let sawVideo = false;
+    let sawAudio = false;
     room.remoteParticipants.forEach((p) => {
       p.trackPublications.forEach((pub) => {
         const track = pub.track;
-        if (!track) return;
+        if (!track || pub.isMuted) return;
         if (track.kind === Track.Kind.Video && remoteVideoRef.current && !sawVideo) {
           try {
             track.attach(remoteVideoRef.current);
@@ -91,7 +106,8 @@ export default function ChatCallPage() {
           } catch { /* ignore */ }
           sawVideo = true;
         }
-        if (track.kind === Track.Kind.Audio && remoteAudioRef.current) {
+        if (track.kind === Track.Kind.Audio && remoteAudioRef.current && !sawAudio) {
+          sawAudio=true;
           try {
             track.attach(remoteAudioRef.current);
             void playRemoteAudio();
@@ -99,16 +115,24 @@ export default function ChatCallPage() {
         }
       });
     });
+    if(!sawVideo && remoteVideoRef.current)remoteVideoRef.current.srcObject=null;
+    if(!sawAudio && remoteAudioRef.current){remoteAudioRef.current.pause();remoteAudioRef.current.srcObject=null;setAudioPlaybackBlocked(false);}
     setRemoteJoined(room.remoteParticipants.size > 0);
     setRemoteVideoOn(sawVideo);
   };
 
   const connect = async () => {
-    if (!user || !conversationId || !allowed) return;
+    if (!user || !conversationId || !allowed || connectingRef.current || roomRef.current) return;
+    connectingRef.current=true;
+    const attempt=++attemptRef.current;
+    const active=()=>attemptRef.current===attempt;
+    let pendingRoom:Room|null=null;
     setConn("connecting");
     setError(null);
     try {
       stopAllPageMedia();
+      const audioSession=(navigator as any).audioSession;
+      try{if(audioSession)audioSession.type="play-and-record";}catch{/* optional browser API */}
       if (remoteAudioRef.current) {
         remoteAudioRef.current.muted = false;
         remoteAudioRef.current.volume = 1;
@@ -128,10 +152,16 @@ export default function ChatCallPage() {
       if (fnErr) throw fnErr;
       if (!data?.token || !data?.url) throw new Error(data?.error || "Could not start the call");
 
+      if(!active())return;
       const room = new Room({ adaptiveStream: true, dynacast: true });
+      pendingRoom=room;
       roomRef.current = room;
       room.on(RoomEvent.TrackSubscribed, () => attachRemote(room));
-      room.on(RoomEvent.AudioPlaybackStatusChanged, () => { void playRemoteAudio(); });
+      room.on(RoomEvent.AudioPlaybackStatusChanged, () => { if(roomRef.current===room)setAudioPlaybackBlocked(!room.canPlaybackAudio); });
+      room.on(RoomEvent.TrackMuted, () => attachRemote(room));
+      room.on(RoomEvent.TrackUnmuted, () => attachRemote(room));
+      room.on(RoomEvent.Reconnecting,()=>{if(roomRef.current===room)setConn("connecting");});
+      room.on(RoomEvent.Reconnected,()=>{if(roomRef.current===room){attachRemote(room);setConn("connected");}});
       room.on(RoomEvent.TrackUnsubscribed, () => attachRemote(room));
       room.on(RoomEvent.ParticipantConnected, () => attachRemote(room));
       room.on(RoomEvent.ParticipantDisconnected, () => attachRemote(room));
@@ -140,17 +170,21 @@ export default function ChatCallPage() {
         setCamOn(room.localParticipant.isCameraEnabled);
       });
       room.on(RoomEvent.Disconnected, () => {
-        setRemoteJoined(false);
-        setConn("idle");
+        if(roomRef.current!==room)return;
+        roomRef.current=null;setRemoteJoined(false);setRemoteVideoOn(false);setConn("idle");
+        if(remoteAudioRef.current){remoteAudioRef.current.pause();remoteAudioRef.current.srcObject=null;}
+        if(remoteVideoRef.current)remoteVideoRef.current.srcObject=null;
       });
 
       await room.connect(data.url, data.token);
+      if(!active()){await room.disconnect();return;}
       try {
         await room.localParticipant.setMicrophoneEnabled(true);
       } catch (micErr) {
         toast.error("Microphone unavailable — tap the mic button to retry");
         console.warn("mic publish failed", micErr);
       }
+      if(!active()){await room.disconnect();return;}
       setMicOn(room.localParticipant.isMicrophoneEnabled);
       if (kind === "video") {
         try {
@@ -165,17 +199,22 @@ export default function ChatCallPage() {
       } else {
         setCamOn(false);
       }
+      if(!active()){await room.disconnect();return;}
       attachRemote(room);
       if (room.remoteParticipants.size > 0) void playRemoteAudio();
       setConn("connected");
     } catch (e: any) {
+      if(roomRef.current===pendingRoom)roomRef.current=null;
+      try{await pendingRoom?.disconnect();}catch{/* cleanup */}
+      if(!active())return;
       setConn("error");
       setError(e.message || "Failed to join the call");
       toast.error(e.message || "Failed to join the call");
-    }
+    } finally {if(active())connectingRef.current=false;}
   };
 
   const hangUp = async (leavePage = false) => {
+    ++attemptRef.current;connectingRef.current=false;stopRing();
     const room = roomRef.current;
     roomRef.current = null;
     try {
@@ -200,7 +239,8 @@ export default function ChatCallPage() {
     setRemoteJoined(false);
     setRemoteVideoOn(false);
     setAudioPlaybackBlocked(false);
-    if (leavePage) nav("/messages", { replace: true });
+    try{if((navigator as any).audioSession)(navigator as any).audioSession.type="auto";}catch{/* optional */}
+    if (leavePage) nav("/messages", { replace: true,state:{conversationId} });
   };
 
   const toggleMic = async () => {
@@ -233,6 +273,8 @@ export default function ChatCallPage() {
 
   useEffect(() => {
     return () => {
+      ++attemptRef.current;connectingRef.current=false;
+      try{if((navigator as any).audioSession)(navigator as any).audioSession.type="auto";}catch{/* optional */}
       stopRing();
       const room = roomRef.current;
       roomRef.current = null;
@@ -321,7 +363,7 @@ export default function ChatCallPage() {
           <audio ref={remoteAudioRef} autoPlay />
         </div>
         {audioPlaybackBlocked && conn === "connected" && (
-          <button type="button" onClick={() => void playRemoteAudio()}
+          <button type="button" onClick={() => { const room=roomRef.current; if(room)void room.startAudio().catch(()=>{});void playRemoteAudio(); }}
             className="rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-black">
             Tap to enable incoming call audio
           </button>
