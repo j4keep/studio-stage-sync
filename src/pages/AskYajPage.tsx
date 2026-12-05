@@ -180,7 +180,11 @@ const AskYajPage = () => {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MicRecorder | null>(null);
-  const messagesRef = useRef<Msg[]>([]);
+  const messagesRef = useRef<Msg[]>(messages);
+  const sendLock = useRef(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(()=>{mountedRef.current=true;return()=>{mountedRef.current=false;requestRef.current?.abort();};},[]);
   const wellnessVoiceLaunchRef = useRef(false);
 
   useEffect(() => {
@@ -209,7 +213,7 @@ const AskYajPage = () => {
   }, [messages, activeChatId]);
 
   const openSavedChat = (chat: SavedChat) => {
-    if (isLoading) return;
+    if (isLoading || sendLock.current) return;
     setActiveChatId(chat.id);
     messagesRef.current = chat.messages;
     setMessages(chat.messages);
@@ -217,7 +221,7 @@ const AskYajPage = () => {
   };
 
   const newConversation = () => {
-    if (isLoading) return;
+    if (isLoading || sendLock.current) return;
     const id = crypto.randomUUID();
     setActiveChatId(id);
     messagesRef.current = [];
@@ -429,10 +433,13 @@ const AskYajPage = () => {
     options?: { imageDataUrl?: string },
   ): Promise<string> => {
     const imageDataUrl = options?.imageDataUrl || attachedImage?.dataUrl;
-    if ((!text.trim() && !audioFile && !imageDataUrl && !attachedFile) || isLoading) return "";
+    if ((!text.trim() && !audioFile && !imageDataUrl && !attachedFile) || isLoading || isExtracting || sendLock.current) return "";
+    sendLock.current=true;
+    setIsLoading(true);
+    try {
 
     // Camera vision is recognition, not "generate an image".
-    if (!audioFile && !imageDataUrl && (imageMode || looksLikeImageRequest(text))) {
+    if (!audioFile && !imageDataUrl && !attachedFile && (imageMode || looksLikeImageRequest(text))) {
       await generateImage(text.trim());
       return "";
     }
@@ -444,7 +451,8 @@ const AskYajPage = () => {
     let attachmentKind: "image" | "file" | undefined;
 
     if (audioFile) {
-      const format = audioFormatFromMime(audioFile.type)!;
+      const format = audioFormatFromMime(audioFile.type);
+      if(!format)throw new Error("Unsupported audio format.");
       const data = await fileToBase64(audioFile);
       audioName = audioFile.name;
       userContent = [
@@ -481,6 +489,7 @@ const AskYajPage = () => {
 
     const userMsg: Msg = { role: "user", content: userContent, audioName, cameraPreviewUrl, attachmentName, attachmentKind };
     const allMessages = [...messagesRef.current, userMsg];
+    messagesRef.current=allMessages;
     setMessages(allMessages);
     setInput("");
     setAudioFile(null);
@@ -500,12 +509,16 @@ const AskYajPage = () => {
       });
     };
 
+    const controller=new AbortController();
+    requestRef.current=controller;
+    const timeout=window.setTimeout(()=>controller.abort(),120000);
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const authToken =
         sessionData.session?.access_token || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
       const resp = await fetch(CHAT_URL, {
+        signal:controller.signal,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -545,8 +558,8 @@ const AskYajPage = () => {
             const content = parsed.choices?.[0]?.delta?.content as string | undefined;
             if (content) upsertAssistant(content);
           } catch {
-            textBuffer = line + "\n" + textBuffer;
-            break;
+            // A complete malformed SSE line must not stall the remaining stream.
+            continue;
           }
         }
       }
@@ -567,17 +580,25 @@ const AskYajPage = () => {
         }
       }
 
+      if(!assistantSoFar.trim())throw new Error("YAJ returned an empty response. Please retry.");
       return assistantSoFar;
     } catch (e: any) {
+      if(!mountedRef.current)return "";
       console.error("YAJ error:", e);
-      toast({ title: "Oops!", description: e.message || "Something went wrong", variant: "destructive" });
+      toast({ title: "Could not complete response", description: controller.signal.aborted?"The request timed out. Please retry.":e.message || "Something went wrong", variant: "destructive" });
       if (assistantSoFar === "") {
-        setMessages((prev) => prev.slice(0, -1));
+        messagesRef.current=allMessages.slice(0,-1);
+        setMessages(messagesRef.current);
+        setInput(current=>current||text);
+        setAudioFile(audioFile);setAttachedImage(attachedImage);setAttachedFile(attachedFile);
       }
       return assistantSoFar;
     } finally {
-      setIsLoading(false);
+      window.clearTimeout(timeout);
+      if(requestRef.current===controller)requestRef.current=null;
     }
+    }catch(e:any){if(mountedRef.current)toast({title:"Could not prepare message",description:e.message||"Please retry",variant:"destructive"});return "";}
+    finally{sendLock.current=false;if(mountedRef.current)setIsLoading(false);}
   };
 
   const sendAndMaybeSpeak = async (
@@ -600,6 +621,10 @@ const AskYajPage = () => {
   };
 
   const clearChat = () => {
+    if(sendLock.current || isLoading)return;
+    const next=savedChats.filter(chat=>chat.id!==activeChatId);
+    try{localStorage.setItem(CHAT_STORAGE_KEY,JSON.stringify(next));}catch{toast({title:"Could not clear saved conversation",variant:"destructive"});return;}
+    setSavedChats(next);messagesRef.current=[];
     setMessages([]);
     toast({ title: "Chat cleared" });
   };
