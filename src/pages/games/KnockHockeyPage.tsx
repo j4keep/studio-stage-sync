@@ -20,7 +20,7 @@ import { gameRoute } from "@/lib/game-routes";
 
 const HOW_TO_PLAY = [
   "On your round: drag your blue paddle anywhere on your half of the table — it follows your finger directly. Knock the puck into the goal, aiming for the corners past the goalie.",
-  "On their round: you control the red goalie — drag it side to side to block their shots from going in.",
+  "Against the computer, drag the red goalie to defend on its round. In friend matches, players take separate timed shooting rounds.",
   "Every goal is worth 1 point. Score 3 in a row and you're 'On Fire' — goals are worth 2 points until you miss.",
   "You've got 20 seconds per round to score as many as you can. 3 rounds each, alternating with your opponent — highest total score wins.",
 ];
@@ -31,6 +31,8 @@ export default function KnockHockeyPage() {
   const { user } = useAuth();
   const { game, setGame, loading, refresh, me, opponent, opponentName, opponentAvatar } = useTurnGame(id, user?.id);
   const statsWritten = useRef<string | null>(null);
+  const submittedRound = useRef<string | null>(null);
+  const [savingRound, setSavingRound] = useState(false);
 
   const [seated, setSeated] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -43,8 +45,8 @@ export default function KnockHockeyPage() {
   const mySeat: Seat = ((me?.seat ?? 1) === 1 ? 0 : 1) as Seat;
   const oppSeat: Seat = mySeat === 0 ? 1 : 0;
   const finished = run.phase === "over";
-  const myTurn = game?.status === "active" && !finished && run.possession === mySeat;
-  const computersTurn = game?.mode === "solo" && !finished && run.possession === oppSeat;
+  const myTurn = !!me && game?.status === "active" && !finished && run.possession === mySeat && (game.mode === "solo" || game.current_turn_user_id === user?.id);
+  const computersTurn = !!me && game?.status === "active" && game.mode === "solo" && !finished && run.possession === oppSeat;
 
   const { stats, matchups } = useGameRecord("knock_hockey", user?.id, finished);
 
@@ -84,20 +86,31 @@ export default function KnockHockeyPage() {
     })();
   }, [finished, game?.id, game?.status]);
 
-  const commit = async (state: KnockHockeyState, n: number, nextTurnUserId: string | null) => {
-    if (!game || !user) return;
-    setGame({ ...game, game_state: { knockHockey: state, moveNumber: n }, current_turn_user_id: nextTurnUserId });
-    await updateGameState(game.id, { game_state: { knockHockey: state, moveNumber: n }, current_turn_user_id: nextTurnUserId });
-    await refresh();
-  };
-
   const finishRound = async (seat: Seat, result: RoundResult) => {
-    if (!game || !user) return;
+    if (!game || !user || !me || game.status !== "active" || finished || seat !== run.possession || (!myTurn && !computersTurn)) return;
+    const key = game.id + ":" + moveNumber;
+    if (submittedRound.current === key) return;
+    submittedRound.current = key;
+    setSavingRound(true);
     const next = applyRoundResult(run, seat, result);
     const n = moveNumber + 1;
-    await recordMove(game.id, seat === mySeat ? user.id : null, n, { result, seat });
     const nextTurnUserId = game.mode === "solo" ? user.id : next.possession === mySeat ? user.id : (opponent?.user_id ?? null);
-    await commit(next, n, nextTurnUserId);
+    try {
+      const { data, error } = await (supabase as any).from("games").update({
+        game_state: { knockHockey: next, moveNumber: n },
+        current_turn_user_id: nextTurnUserId,
+      }).eq("id", game.id).eq("status", "active").eq("current_turn_user_id", user.id)
+        .eq("game_state->>moveNumber", String(moveNumber)).select("*").maybeSingle();
+      if (error || !data) throw new Error(error?.message || "Round changed on another device.");
+      setGame(data);
+      await recordMove(game.id, seat === mySeat ? user.id : null, n, { result, seat });
+      await refresh();
+    } catch (error) {
+      toast({ title: "Could not save round", description: "Returning to the latest saved match state.", variant: "destructive" });
+      await refresh().catch(() => {});
+      submittedRound.current = null;
+      setSeated(false);
+    } finally { setSavingRound(false); }
   };
 
   const rematch = async () => {
@@ -196,7 +209,7 @@ export default function KnockHockeyPage() {
   return (
     <div className="fixed inset-0 z-[100] overflow-hidden bg-black">
       <div className="relative h-full w-full">
-        {seated && !finished && (myTurn || computersTurn) && (
+        {seated && !finished && !savingRound && (myTurn || computersTurn) && (
           <KnockHockeyRink
             key={`${run.possession}-${run.roundNumber}`}
             active
@@ -213,7 +226,8 @@ export default function KnockHockeyPage() {
           />
         )}
 
-        {seated && !finished && !myTurn && !computersTurn && (
+        {savingRound && <div role="status" className="absolute inset-0 flex items-center justify-center bg-slate-950 text-white"><Loader2 className="mr-2 h-5 w-5 animate-spin"/> Saving round…</div>}
+        {seated && !finished && !savingRound && !myTurn && !computersTurn && (
           <KnockHockeyRink
             active={false}
             roundLabel={roundLabel}
@@ -253,7 +267,7 @@ export default function KnockHockeyPage() {
         />
 
         <GameIntro
-          open={!seated && !finished}
+          open={!seated && !finished && game.status === "active"}
           title="Knock Hockey"
           subtitle={game.mode === "solo" ? "Attack and defend — solo vs Computer" : `Attack and defend — you vs ${opponentName}`}
           me={{ name: myName, avatarUrl: myAvatar }}
