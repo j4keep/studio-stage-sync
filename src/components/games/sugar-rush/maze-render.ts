@@ -20,7 +20,7 @@ const candyImageFor = (id: string) => candyImages.length ? candyImages[Math.abs(
 export type Camera = { x: number; y: number; scale: number };
 
 // Slightly wider view than the original so intersections and incoming hazards are readable.
-const VIEW_CELLS_H = 8.65;
+const VIEW_CELLS_H = 10.2;
 
 export function makeCamera(target: { x: number; y: number }, map: CandyCityMap, w: number, h: number, prev?: Camera): Camera {
   const vh = VIEW_CELLS_H * map.cellSize;
@@ -29,7 +29,7 @@ export function makeCamera(target: { x: number; y: number }, map: CandyCityMap, 
   // Landscape/fullscreen fix: never let the maze become a narrow strip with empty side gutters.
   // The normal vertical scale preserves gameplay framing; the width scale only zooms in when the
   // entire map would otherwise be narrower than the available viewport.
-  const scale = Math.max(h / vh, w / mapW);
+  const scale = Math.max(h / vh, w / (mapW + map.cellSize * 1.4));
   const vw = w / scale;
   // IMPORTANT: when landscape width determines the scale, the *actual* visible
   // world-height is smaller than `vh`. Camera edge clamping must use this
@@ -128,8 +128,19 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
       const y = toScreenY(r * CELL);
       const s = CELL * cam.scale;
       const checker = (c + r) % 2 === 0;
-      g.fillStyle = inPlaza(c, r) ? "#8658bc" : checker ? "#4a2b76" : "#40236a";
+      g.fillStyle = inPlaza(c, r) ? "#bb86b9" : checker ? "#f2c4bc" : "#edb9b5";
       g.fillRect(x, y, s + 1, s + 1);
+      g.fillStyle = "rgba(255,255,255,.18)";
+      g.fillRect(x+2,y+2,s-3,Math.max(1,s*.035));
+      g.fillStyle = "rgba(111,48,82,.08)";
+      g.fillRect(x,y+s-2,s,2);
+      // Small baked-in sugar flecks: no random flicker or image loading per frame.
+      for(let k=0;k<3;k++){
+        const fx=((c*17+r*31+k*23)%73+10)/100;
+        const fy=((c*29+r*13+k*37)%73+10)/100;
+        g.fillStyle=k%2?"rgba(255,255,255,.42)":"rgba(166,69,104,.14)";
+        g.beginPath();g.arc(x+s*fx,y+s*fy,Math.max(.6,s*.013),0,Math.PI*2);g.fill();
+      }
     }
   }
 
@@ -164,21 +175,17 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
   // ── Walls ("frosting") ────────────────────────────────────────────────────
   g.fillStyle = "#ffe6f4";
   g.strokeStyle = "#ff9bd1";
-  const wallT = Math.max(3.5, CELL * 0.105 * cam.scale);
+  const wallT = Math.max(5, CELL * 0.19 * cam.scale);
   const drawWallSeg = (x1: number, y1: number, x2: number, y2: number) => {
-    g.beginPath();
-    g.lineCap = "round";
-    g.lineWidth = wallT;
-    g.strokeStyle = "#ffb6dd";
-    g.moveTo(x1, y1);
-    g.lineTo(x2, y2);
-    g.stroke();
-    g.lineWidth = wallT * 0.5;
-    g.strokeStyle = "#fffafd";
-    g.beginPath();
-    g.moveTo(x1, y1);
-    g.lineTo(x2, y2);
-    g.stroke();
+    const stroke = (color:string,width:number,offset:number) => {
+      g.beginPath();g.lineCap="round";g.lineWidth=width;g.strokeStyle=color;
+      g.moveTo(x1,y1+offset);g.lineTo(x2,y2+offset);g.stroke();
+    };
+    stroke("rgba(76,30,61,.25)",wallT*1.25,wallT*.55);
+    stroke("#8f345c",wallT,wallT*.18);
+    stroke("#e4779d",wallT*.90,-wallT*.12);
+    stroke("#ffd4df",wallT*.58,-wallT*.20);
+    stroke("#fff4ed",wallT*.16,-wallT*.39);
   };
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
@@ -266,7 +273,16 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
     g.roundRect(-s * 0.7, -s * 0.9, s * 1.4, s * 1.8, 6 * cam.scale);
     g.fill();
     g.stroke();
+    g.shadowBlur=0;
+    g.fillStyle="#fff";g.font=`bold ${Math.max(8,s*.35)}px system-ui`;g.textAlign="center";g.fillText(st.exitUnlocked?"EXIT":"LOCKED",0,s*1.22);
     g.restore();
+  }
+
+  // Checkpoint candy flags
+  for(const cp of map.checkpoints){
+    const x=toScreenX((cp.c+.5)*CELL),y=toScreenY((cp.r+.5)*CELL),z=CELL*cam.scale;
+    g.fillStyle=cp.index<=st.checkpoint?"#168c69":"#a66a35";g.beginPath();g.ellipse(x,y,z*.28,z*.19,0,0,Math.PI*2);g.fill();
+    g.fillStyle="#fff";g.font=`bold ${Math.max(9,z*.18)}px system-ui`;g.textAlign="center";g.fillText("✓",x,y+z*.06);
   }
 
   // Moving candy cart
@@ -293,7 +309,8 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
     const cx = toScreenX(item.c * CELL + CELL / 2);
     const cy = toScreenY(item.r * CELL + CELL / 2) + bob;
     if (cx < -24 || cx > w + 24 || cy < -24 || cy > h + 24) continue;
-    const rr = CELL * 0.16 * cam.scale;
+    const rr = CELL * 0.19 * cam.scale;
+    g.fillStyle="rgba(91,40,70,.19)";g.beginPath();g.ellipse(cx,cy+rr*.85,rr*1.15,rr*.34,0,0,Math.PI*2);g.fill();
 
     if (item.kind === "sugarStar") {
       g.save();
@@ -356,6 +373,7 @@ export function drawCandyCity(g: CanvasRenderingContext2D, st: SugarRushMazeStat
     g.roundRect(cx - rr, cy - rr, rr * 2, rr * 2, rr * 0.4);
     g.fill();
     g.stroke();
+    g.fillStyle="#182c49";g.font=`bold ${Math.max(10,rr*1.05)}px system-ui`;g.textAlign="center";g.textBaseline="middle";g.fillText(({speed:"↗",shield:"◆",magnet:"U",freeze:"❄"} as Record<string,string>)[pu.kind]||"+",cx,cy);g.textBaseline="alphabetic";
   }
 
   // ── Sugar Rush Mode screen glow ───────────────────────────────────────────
