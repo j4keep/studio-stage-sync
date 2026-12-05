@@ -20,7 +20,8 @@ const NotificationBell = () => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
-  const notificationsEnabled = localStorage.getItem("wheuat_notifications") !== "false";
+  const [notificationsEnabled,setNotificationsEnabled] = useState(()=>localStorage.getItem("wheuat_notifications") !== "false");
+  useEffect(()=>{const sync=()=>setNotificationsEnabled(localStorage.getItem("wheuat_notifications")!=="false");window.addEventListener("yaj-notifications-changed",sync);window.addEventListener("storage",sync);return()=>{window.removeEventListener("yaj-notifications-changed",sync);window.removeEventListener("storage",sync);};},[]);
   const showJobNotifs = jobNotificationsEnabled();
 
   const { data: notifications = [], isError, isLoading, refetch } = useQuery({
