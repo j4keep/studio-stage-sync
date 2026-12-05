@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { URGENCY_OPTIONS } from "@/lib/jobs";
 import { analyzeGigPhotos, fileToDataUrl, type GigAiResult } from "@/lib/yaj-jobs-ai";
+import { validEstimateRange } from "@/lib/estimate-range";
 import { estimateMediaFrames } from "@/lib/estimate-attachments";
 import ConcreteRepairEstimate from "@/components/local-help/ConcreteRepairEstimate";
 import GigEstimateDetails from "@/components/local-help/GigEstimateDetails";
@@ -61,6 +62,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
   const [saving, setSaving] = useState(false);
   const submitLock=useRef(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const analysisLock = useRef(false);
+  const draftEpoch = useRef(0);
   const [photos, setPhotos] = useState<GigPhoto[]>([]);
   const [aiTip, setAiTip] = useState<string | null>(null);
   const [aiReport, setAiReport] = useState<GigAiResult | null>(null);
@@ -104,6 +107,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
   };
 
   const resetDraft = () => {
+    draftEpoch.current += 1;
+    setRequestedJobScope("");
     analysisVersionRef.current += 1;
     lastAiFieldsRef.current = null;
     setPhotos([]);
@@ -151,6 +156,13 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
 
   useEffect(() => {
     if (!open || !gigToEdit) return;
+    analysisVersionRef.current += 1;
+    draftEpoch.current += 1;
+    setAiReport(null);
+    setAiTip(null);
+    setRequestedJobScope("");
+    setAcceptedAiBudget(false);
+    lastAiFieldsRef.current = null;
     setForm({
       title: gigToEdit.title || "",
       description: gigToEdit.description || "",
@@ -245,7 +257,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
   };
 
   const addPhotos = async (files: FileList | null, estimateAfterCapture = false) => {
-    if (!files || !files.length) return;
+    if (!files || !files.length || analysisLock.current) return;
+    const epoch = draftEpoch.current;
     const remaining = MAX_GIG_PHOTOS - photos.length;
     if (remaining <= 0) {
       toast.error(`Up to ${MAX_GIG_PHOTOS} photos`);
@@ -255,6 +268,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     const added = await Promise.all(
       chosen.map(async (file) => ({ preview: await fileToDataUrl(file), file })),
     );
+    if (epoch !== draftEpoch.current) return;
     clearAnalysis();
     setVideoFrames([]);
     setMeasurePhotoIndex(null);
@@ -262,25 +276,27 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     // Snap photo should immediately create a preliminary AI scope and price when
     // a recognized service has a pricing reference; upload remains manual.
     if (estimateAfterCapture) {
-      await analyze([...photos, ...added].map((p) => p.preview));
+      await analyze([...photos, ...added].map((p) => p.preview), []);
     }
   };
 
   const addEstimateVideo = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || analysisLock.current) return;
+    analysisLock.current = true;
+    const epoch = draftEpoch.current;
     setAnalyzing(true);
     try {
       if (!file.type.startsWith("video/")) throw new Error("Choose a video file");
       const nextFrames = await estimateMediaFrames(file);
+      if (epoch !== draftEpoch.current) return;
       clearAnalysis();
       setPhotos([]);
       setMeasurePhotoIndex(null);
       setVideoFrames(nextFrames);
       toast.success("Three video frames ready for estimate; video is not added to the gig");
     } catch (error) {
-      setVideoFrames([]);
-      toast.error(error instanceof Error ? error.message : "Could not read video");
-    } finally { setAnalyzing(false); }
+      if (epoch === draftEpoch.current) toast.error(error instanceof Error ? error.message : "Could not read video");
+    } finally { analysisLock.current = false; setAnalyzing(false); }
   };
 
   const uploadPhotos = async (): Promise<{ url: string }[]> => {
@@ -302,12 +318,15 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     return out;
   };
 
-  const analyze = async (imageOverride?: string[]) => {
+  const analyze = async (imageOverride?: string[], frameOverride?: string[]) => {
+    if (analysisLock.current) return;
+    const frames = frameOverride ?? videoFrames;
     const currentImages = imageOverride ?? photos.map((p) => p.preview);
-    if (!currentImages.length && !videoFrames.length && !form.description.trim() && !form.title.trim()) {
+    if (!currentImages.length && !frames.length && !form.description.trim() && !form.title.trim()) {
       toast.error("Describe the work or attach a photo/video first");
       return;
     }
+    analysisLock.current = true;
     setAnalyzing(true);
     const analysisVersion = ++analysisVersionRef.current;
     const originalScope = [form.title.trim(), form.description.trim()].filter(Boolean).join("\n");
@@ -317,7 +336,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     setAcceptedAiBudget(false);
     setShowConcrete(false);
     try {
-      const r = await analyzeGigPhotos([...currentImages, ...videoFrames], [form.title, form.description].filter(Boolean).join("\n"), form.location);
+      const r = await analyzeGigPhotos([...currentImages, ...frames], [form.title, form.description].filter(Boolean).join("\n"), form.location);
       if (analysisVersion !== analysisVersionRef.current) return;
       setAiReport(r);
       setAcceptedAiBudget(false);
@@ -342,12 +361,13 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
     } catch (e: any) {
       if (analysisVersion === analysisVersionRef.current) toast.error(e.message || "AI analysis failed");
     } finally {
+      analysisLock.current = false;
       setAnalyzing(false);
     }
   };
 
   const submit = async () => {
-    if (submitLock.current || saving || analyzing) return;
+    if (submitLock.current || saving || analyzing || analysisLock.current) return;
     if (!user) {
       toast.error("Please sign in first");
       return;
@@ -551,8 +571,8 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
           )}
         </div>
         {aiReport && (() => {
-          const indication = aiReport.market_estimate?.status === "source_matched" ? aiReport.market_estimate : null;
-          const planning = !indication && aiReport.planning_estimate?.min && aiReport.planning_estimate?.max ? aiReport.planning_estimate : null;
+          const indication = aiReport.market_estimate?.status === "source_matched" && validEstimateRange(aiReport.market_estimate) ? aiReport.market_estimate : null;
+          const planning = !indication && validEstimateRange(aiReport.planning_estimate) ? aiReport.planning_estimate : null;
           return (
             <div className="space-y-2">
               {indication ? (
@@ -586,7 +606,7 @@ export default function PostGigSheet({ open, onClose, onCreated, gigToEdit, auto
                     </div>
                   )}
                   <p className="text-xs text-muted-foreground">{planning.basis}. Actual costs depend on local rates, quantities, materials and scope.</p>
-                  {planning.assumptions.length > 0 && <p className="text-xs text-muted-foreground">Assumptions: {planning.assumptions.join("; ")}</p>}
+                  {planning.assumptions?.length > 0 && <p className="text-xs text-muted-foreground">Assumptions: {planning.assumptions.join("; ")}</p>}
                   <button type="button" disabled={acceptedAiBudget} onClick={() => {
                     setForm(v => ({ ...v, budget_min: String(planning.min), budget_max: String(planning.max) }));
                     setAcceptedAiBudget(true);

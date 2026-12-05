@@ -879,8 +879,9 @@ export async function updateDealStatus(
   status: string,
   businessId: string,
 ) {
-  const { error } = await sb.from("deals").update({ status, updated_at: new Date().toISOString() }).eq("id", dealId).eq("business_id", businessId);
+  const { data, error } = await sb.from("deals").update({ status, updated_at: new Date().toISOString() }).eq("id", dealId).eq("business_id", businessId).select("id,status").maybeSingle();
   if (error) throw error;
+  if (!data || data.id !== dealId || data.status !== status) throw new Error("Deal status change was not confirmed.");
   await sb.from("deal_audit_log").insert({
     deal_id: dealId,
     business_id: businessId,
@@ -1026,8 +1027,8 @@ export async function updateDeal(
 
 /** Permanently deletes a deal the business created, plus its images. */
 export async function deleteDeal(dealId: string, businessId: string) {
-  await sb.from("deal_images").delete().eq("deal_id", dealId);
-  await sb.from("deal_saves").delete().eq("deal_id", dealId);
-  const { error } = await sb.from("deals").delete().eq("id", dealId).eq("business_id", businessId);
+  // Foreign keys cascade in the same database transaction. Never delete children first.
+  const { data, error } = await sb.from("deals").delete().eq("id", dealId).eq("business_id", businessId).select("id").maybeSingle();
   if (error) throw error;
+  if (!data || data.id !== dealId) throw new Error("Deal deletion was not confirmed.");
 }
