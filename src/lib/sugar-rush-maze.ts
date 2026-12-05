@@ -28,6 +28,8 @@ export const CAVITY_CHASE_SPEED = 200;
 export const RUSH_DURATION = 7;
 export const RUSH_SPEED_MUL = 1.55;
 export const HIT_INVULN = 1.4;
+export const RESPAWN_GRACE = 5;
+const RESPAWN_ENEMY_DISTANCE = 7;
 export const STUN_DURATION = 3;
 export const RECOVER_DURATION = 1.2;
 export const SEARCH_DURATION = 5;
@@ -482,6 +484,8 @@ function fleeDir(st: SugarRushMazeState, from: Cell, away: Cell): Dir | null {
 
 function tickCavity(st: SugarRushMazeState, dt: number) {
   const cav = st.cavity;
+  // During checkpoint protection the enemy stays put, rather than following the player until the shield expires.
+  if (st.invuln > HIT_INVULN) return;
   const playerCell = distanceReferenceCell(st.player);
   const playerPos = moverPos(st.player);
   const cavPos = moverPos(cav);
@@ -600,6 +604,7 @@ function checkCavityCollision(st: SugarRushMazeState) {
     return;
   }
 
+  if (st.invuln > HIT_INVULN) return;
   if (st.rushActive && st.cavity.mode !== "stunned" && st.cavity.stunTimer <= 0) {
     st.cavity.mode = "stunned";
     st.cavity.stunTimer = STUN_DURATION;
@@ -639,9 +644,26 @@ function damage(st: SugarRushMazeState) {
 function respawnPlayer(st: SugarRushMazeState) {
   st.player = makeMover(st.checkpointCell);
   st.queuedHeading = null;
-  st.invuln = HIT_INVULN;
-  st.stunned = 0.5;
+  st.invuln = RESPAWN_GRACE;
+  st.stunned = 0;
   st.reversedControls = 0;
+
+  // Choose a cell at least seven tiles away in straight-line distance whenever possible.
+  // The original fixed enemy spawn can be directly beside a later checkpoint.
+  const cp = st.checkpointCell;
+  let safe = st.map.cavitySpawn;
+  let best = -Infinity;
+  for (let r = 0; r < st.map.rows; r++) {
+    for (let c = 0; c < st.map.cols; c++) {
+      const distance = Math.hypot(c - cp.c, r - cp.r);
+      const cell = st.map.cells[cellIndex(c, r)];
+      if (!DIRS.some(d => cell.open[d])) continue;
+      if (distance > best) { safe = { c, r }; best = distance; }
+    }
+  }
+  // Prefer the normal spawn when it already provides adequate separation.
+  if (Math.hypot(st.map.cavitySpawn.c-cp.c, st.map.cavitySpawn.r-cp.r) >= RESPAWN_ENEMY_DISTANCE) safe = st.map.cavitySpawn;
+  st.cavity = { ...st.cavity, ...makeMover(safe), mode: "patrol", stunTimer: 0, recoverTimer: 0, searchTimer: 0, lastKnownPlayerCell: null, patrolIndex: 0 };
 }
 
 function finishCheck(st: SugarRushMazeState) {
@@ -655,7 +677,7 @@ function finishCheck(st: SugarRushMazeState) {
 /** Retry from the last checkpoint with a fresh heart bar — used after a "failed" run if
  *  the page offers a checkpoint retry instead of ending immediately. */
 export function retryFromCheckpoint(st: SugarRushMazeState): SugarRushMazeState {
-  const next: SugarRushMazeState = { ...st, status: "playing", hearts: MAX_HEARTS, events: [], cavity: { ...st.cavity, ...makeMover(st.map.cavitySpawn), mode: "patrol", stunTimer: 0, recoverTimer: 0, searchTimer: 0, lastKnownPlayerCell: null } };
+  const next: SugarRushMazeState = { ...st, status: "playing", hearts: MAX_HEARTS, events: [] };
   respawnPlayer(next);
   return next;
 }
