@@ -5,15 +5,14 @@ Use isolated test accounts and non-production payment fixtures; never assign rea
 | Benefit | Required acceptance evidence |
 |---|---|
 | Social feed, My Circle, messaging | Free/Plus/Pro can post, read, message; ownership, privacy and blocking honored |
-| Standard games and radio | All tiers can play standard games and listen; audience cannot control station playlist |
+| Standard games and radio | All tiers can play all eight launch games and listen; audience cannot control station playlist |
 | Marketplace, Local Help, Opportunities | All tiers can browse and use basic flows; ownership restrictions remain |
 | Basic AI and storage | Free quota boundaries and reset; byte accounting across all upload routes |
 | Safety and parental controls | All tiers retain access; minors cannot modify parent-only settings |
 | Expanded AI chat, voice, documents | Plus/Pro get defined allowances; actual audio duration and document classification verified, including alternate endpoints |
 | Image generation and storage | Exact quota limits, simultaneous requests, actual stored bytes, existing files and deletion reconciliation |
-| Advanced tax and job estimates | Define differentiated functionality, verify outputs with fixtures; do not promise professional accuracy or filing unless implemented |
+| Expanded AI job estimates | Verify differentiated estimator functionality and outputs with fixtures; do not promise professional accuracy |
 | Station creation and live hosting | Station capacity, concurrent creation, authoritative duration accounting and termination, audience/guest grants, audio-only calls |
-| Premium games and ad-free | Identify specific premium games or remove claim; verify ad-free behavior against actual advertising integration |
 | Higher allowances | Pro receives exactly documented amounts; display reset times and usage; enforce all paths |
 | Business/creator analytics | Accurate own-account metrics; Free/Plus denied premium endpoints; no cross-account access |
 | Enhanced storefront/employer tools | Specify incremental tools, enforce in server and UI, test ownership and transactions |
@@ -27,3 +26,7 @@ Use isolated test accounts and non-production payment fixtures; never assign rea
 - Reconcile R2 and Supabase object inventory, existing files, signed PUT actual size and deletion; secure private document downloads.
 - Resolve published podcast upload regression with tested compatible frontend; do not publish unrelated changes without review.
 - No live payment activation while any advertised item remains OPEN. Remove unsupported promises from cards before launch or implement and verify them.
+
+## Scope decisions
+- All eight active games remain free. No paid game exclusivity.
+- Dedicated tax assistance and unverified ad-free browsing are not launch subscription promises. Existing Local Help accountant, tax preparation and credit repair categories are unchanged.

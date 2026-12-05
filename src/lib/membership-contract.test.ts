@@ -12,6 +12,11 @@ describe("membership preview contract", () => {
     }
     expect(new Set(BENEFITS.map(b => b.id)).size).toBe(BENEFITS.length);
   });
+  it("keeps all eight games free and excludes unsupported subscription promises", () => {
+    expect(hasPlannedBenefit("free", "standard_games_radio")).toBe(true);
+    expect(BENEFITS.find(b => b.id === "standard_games_radio")?.label).toContain("All eight games");
+    expect(BENEFITS.some(b => /tax assistant|AI tax|premium games|ad-free/i.test(b.label))).toBe(false);
+  });
   it("recognizes valid verified subscriptions", () => {
     expect(resolveVerifiedTier([active], now)).toBe("pro");
     expect(resolveVerifiedTier([{...active, plan_type:"plus"}], now)).toBe("plus");
