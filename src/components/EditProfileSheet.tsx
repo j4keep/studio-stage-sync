@@ -33,6 +33,7 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
   const [avatarFile, setAvatarFile] = useState<File | undefined>();
   const [bannerFile, setBannerFile] = useState<File | undefined>();
   const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const [nameError, setNameError] = useState("");
   const [passwordResetSent, setPasswordResetSent] = useState(false);
 
@@ -51,9 +52,14 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
     setPasswordResetSent(false);
   }, [open, profileData.name, profileData.email, profileData.avatarUrl, profileData.bannerUrl, user?.email]);
 
+  useEffect(() => () => { if (avatarPreview.startsWith("blob:")) URL.revokeObjectURL(avatarPreview); }, [avatarPreview]);
+  useEffect(() => () => { if (bannerPreview.startsWith("blob:")) URL.revokeObjectURL(bannerPreview); }, [bannerPreview]);
+
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!file.type.startsWith("image/")) { toast.error("Choose an image file"); return; }
+      if (file.size > 15*1024*1024) { toast.error("Choose an image smaller than 15 MB"); return; }
       setAvatarFile(file);
       setAvatarPreview(URL.createObjectURL(file));
     }
@@ -62,18 +68,21 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
   const handleBannerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!file.type.startsWith("image/")) { toast.error("Choose an image file"); return; }
+      if (file.size > 15*1024*1024) { toast.error("Choose an image smaller than 15 MB"); return; }
       setBannerFile(file);
       setBannerPreview(URL.createObjectURL(file));
     }
   };
 
   const handleSave = async () => {
-    if (saving) return;
+    if (saving || saveLock.current) return;
     if (!name.trim()) {
       setNameError("Name is required");
       return;
     }
 
+    saveLock.current=true;
     setSaving(true);
     try {
     const { data: existing, error } = name.trim() === profileData.name ? {data: [], error: null} : await supabase
@@ -94,7 +103,7 @@ const EditProfileSheet = ({ open, onClose, profileData, onSave }: EditProfileShe
     onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (error as {message?: string})?.message || "Could not save profile. Please try again.");
-    } finally { setSaving(false); }
+    } finally { saveLock.current=false; setSaving(false); }
   };
 
   return (
