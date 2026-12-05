@@ -128,6 +128,8 @@ type Popup = { id: number; text: string; x: number; y: number };
 export default function KnockHockeyRink({
   active,
   auto = false,
+  continuous = false,
+  onMatchComplete,
   skill = 0.65,
   myScore,
   oppScore,
@@ -141,6 +143,8 @@ export default function KnockHockeyRink({
 }: {
   active: boolean;
   auto?: boolean;
+  continuous?: boolean;
+  onMatchComplete?: (scores: [number, number]) => void;
   skill?: number;
   myScore: number;
   oppScore: number;
@@ -161,6 +165,12 @@ export default function KnockHockeyRink({
   const [help, setHelp] = useState(false);
   const [flash, setFlash] = useState(false);
   const [roundPoints, setRoundPoints] = useState(0);
+  const [matchScores, setMatchScores] = useState<[number, number]>([myScore, oppScore]);
+  const matchScoreRef = useRef<[number, number]>([myScore, oppScore]);
+  const matchCompleteRef = useRef(onMatchComplete);
+  matchCompleteRef.current = onMatchComplete;
+  const serveUntil = useRef(0);
+  const targetRef = useRef<{x:number;y:number} | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const pointerRef = useRef<number | null>(null);
   const completeRef = useRef(onComplete);
@@ -209,6 +219,11 @@ export default function KnockHockeyRink({
     endedRef.current = false;
     setTimeLeft(ROUND_SECONDS);
     setRoundPoints(0);
+    matchScoreRef.current = [myScore, oppScore];
+    setMatchScores([myScore, oppScore]);
+    targetRef.current = null;
+    pointerRef.current = null;
+    serveUntil.current = performance.now() + 700;
     let completionTimer: number | undefined;
     setOnFire(false);
     setPopups([]);
@@ -269,7 +284,7 @@ export default function KnockHockeyRink({
     // Countdown timer.
     const deadline = performance.now() + ROUND_SECONDS * 1000;
     const timerId = window.setInterval(() => {
-      if (endedRef.current) return;
+      if (endedRef.current || continuous) return;
       timeLeftRef.current = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
       setTimeLeft(timeLeftRef.current);
       if (timeLeftRef.current <= 0) finishRound();
@@ -284,6 +299,65 @@ export default function KnockHockeyRink({
       const goalie = goalieRef.current;
       if (hitCooldownRef.current > 0) hitCooldownRef.current -= 1;
       if (resolveCooldownRef.current > 0) resolveCooldownRef.current -= 1;
+
+      if (continuous) {
+        if (performance.now() < serveUntil.current) return;
+        const moveBody = (body: Body, x: number, y: number, maxSpeed: number) => {
+          const dx = x - body.x, dy = y - body.y;
+          const distance = Math.hypot(dx, dy);
+          const fraction = distance > 0 ? Math.min(1, maxSpeed * dt / distance) : 0;
+          body.vx = dx * fraction / dt; body.vy = dy * fraction / dt;
+          body.x += dx * fraction; body.y += dy * fraction;
+        };
+        const target = targetRef.current;
+        if (target) moveBody(paddle, target.x, target.y, 1500);
+        else { paddle.vx = 0; paddle.vy = 0; }
+        // Opponent attacks only when the puck is reachable; otherwise defends its own goal.
+        const attacking = puck.y < CENTER_LINE_Y - 10;
+        const tx = clamp(attacking ? puck.x + (puck.x < RINK_CX ? -12 : 12) : puck.x, RINK_X0+GOALIE_R, RINK_X1-GOALIE_R);
+        const ty = attacking ? clamp(puck.y-38, WALL_TOP+GOALIE_R, CENTER_LINE_Y-GOALIE_R) : GOALIE_Y;
+        moveBody(goalie, tx, ty, 380 + skill * 330);
+        const score = (side: 0 | 1) => {
+          const next: [number, number] = [...matchScoreRef.current];
+          next[side] += 1; matchScoreRef.current = next; setMatchScores(next);
+          knockHockeySfx.goal();
+          spawnPopup(side === 0 ? "GOAL!" : "RIVAL SCORES", RINK_CX, CENTER_LINE_Y);
+          if (next[side] >= 7) {
+            endedRef.current = true;
+            completionTimer = window.setTimeout(() => matchCompleteRef.current?.(next), 600);
+          } else {
+            puckRef.current = {x:RINK_CX,y:CENTER_LINE_Y + (side===0?-65:65),vx:0,vy:0};
+            paddleRef.current = {x:RINK_CX,y:PADDLE_REST.y,vx:0,vy:0};
+            goalieRef.current = {x:RINK_CX,y:GOALIE_Y,vx:0,vy:0,targetX:RINK_CX};
+            targetRef.current = null;
+            serveUntil.current = performance.now() + 650;
+          }
+        };
+        // Small substeps prevent fast pucks passing through either paddle.
+        for (let i=0;i<4;i++) {
+          for (const [body,radius] of [[paddle,PADDLE_R],[goalie,GOALIE_R]] as [Body,number][]) {
+            const dx=puck.x-body.x,dy=puck.y-body.y,dist=Math.hypot(dx,dy);
+            if (dist < radius+PUCK_R) {
+              const nx=dist>.001?dx/dist:0, ny=dist>.001?dy/dist:(body===paddle?-1:1);
+              const relative=(puck.vx-body.vx)*nx+(puck.vy-body.vy)*ny;
+              puck.x=body.x+nx*(radius+PUCK_R+.1); puck.y=body.y+ny*(radius+PUCK_R+.1);
+              if(relative<0) { puck.vx-=1.9*relative*nx; puck.vy-=1.9*relative*ny; knockHockeySfx.paddleHit(Math.min(1,Math.abs(relative)/900)); }
+            }
+          }
+          const speed=Math.hypot(puck.vx,puck.vy);
+          if(speed>MAX_PUCK_SPEED){puck.vx*=MAX_PUCK_SPEED/speed;puck.vy*=MAX_PUCK_SPEED/speed;}
+          puck.x+=puck.vx*dt/4; puck.y+=puck.vy*dt/4;
+          if(puck.x<RINK_X0+PUCK_R){puck.x=RINK_X0+PUCK_R;puck.vx=Math.abs(puck.vx)*.92;}
+          if(puck.x>RINK_X1-PUCK_R){puck.x=RINK_X1-PUCK_R;puck.vx=-Math.abs(puck.vx)*.92;}
+          const mouth=Math.abs(puck.x-RINK_CX)<GOAL_HALF_W-PUCK_R;
+          if(puck.y<WALL_TOP+PUCK_R){if(mouth&&puck.vy<0){score(0);break;}puck.y=WALL_TOP+PUCK_R;puck.vy=Math.abs(puck.vy)*.92;}
+          if(puck.y>WALL_BOTTOM-PUCK_R){if(mouth&&puck.vy>0){score(1);break;}puck.y=WALL_BOTTOM-PUCK_R;puck.vy=-Math.abs(puck.vy)*.92;}
+        }
+        puck.vx*=.993; puck.vy*=.993;
+        // Recover a stationary puck on the center line, where neither paddle can reach.
+        if(Math.hypot(puck.vx,puck.vy)<25){idleTicksRef.current++;if(idleTicksRef.current>180){puck.vy=puck.y<CENTER_LINE_Y?-100:100;idleTicksRef.current=0;}}else idleTicksRef.current=0;
+        bump(); return;
+      }
 
       // Computer auto-play: paddle visually chases the puck. The actual shot (below) is aimed
       // deterministically at a goal corner rather than relying on emergent collision angles —
@@ -477,7 +551,8 @@ export default function KnockHockeyRink({
     pointerRef.current = e.pointerId;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     draggingRef.current = true;
-    if (auto) moveGoalieTo(pt.x, pt.y);
+    if (continuous) targetRef.current = {x:clamp(pt.x,RINK_X0+PADDLE_R,RINK_X1-PADDLE_R),y:clamp(pt.y,CENTER_LINE_Y+PADDLE_R,WALL_BOTTOM-PADDLE_R)};
+    else if (auto) moveGoalieTo(pt.x, pt.y);
     else movePaddleTo(pt.x, pt.y);
     bump();
   };
@@ -485,12 +560,14 @@ export default function KnockHockeyRink({
     if (!draggingRef.current || endedRef.current || pointerRef.current !== e.pointerId) return;
     const pt = canvasToView(e.clientX, e.clientY);
     if (!pt) return;
-    if (auto) moveGoalieTo(pt.x, pt.y);
+    if (continuous) targetRef.current = {x:clamp(pt.x,RINK_X0+PADDLE_R,RINK_X1-PADDLE_R),y:clamp(pt.y,CENTER_LINE_Y+PADDLE_R,WALL_BOTTOM-PADDLE_R)};
+    else if (auto) moveGoalieTo(pt.x, pt.y);
     else movePaddleTo(pt.x, pt.y);
   };
   const handlePointerUp = (e: React.PointerEvent) => {
     if (pointerRef.current !== e.pointerId) return;
     pointerRef.current = null;
+    targetRef.current = null;
     draggingRef.current = false;
     if (auto) {
       goalieRef.current.vx = 0;
@@ -629,7 +706,7 @@ export default function KnockHockeyRink({
 
         {!help && (
           <p className="pointer-events-none absolute -bottom-6 inset-x-2 text-center text-[10px] font-semibold text-white/65">
-            {auto ? "Drag your red goalie to block their shot" : "Drag your blue paddle to knock the puck into the goal"}
+            {continuous ? "Drag your blue paddle — attack and defend" : auto ? "Drag your red goalie to block their shot" : "Drag your blue paddle to knock the puck into the goal"}
           </p>
         )}
       </div>
@@ -643,7 +720,7 @@ export default function KnockHockeyRink({
           <div className="flex flex-col items-center px-2.5">
             <span className="text-[8px] font-black uppercase tracking-wide text-blue-300">You</span>
             <span className="text-xl font-black leading-none text-blue-300" style={{ textShadow: "0 0 8px rgba(96,165,250,0.85)" }}>
-              {myScore + (auto ? 0 : roundPoints)}
+              {continuous ? matchScores[0] : myScore + (auto ? 0 : roundPoints)}
             </span>
           </div>
           <div className="flex flex-col items-center border-x border-white/15 px-3">
@@ -651,14 +728,14 @@ export default function KnockHockeyRink({
               className={`font-mono text-[26px] font-black leading-none tabular-nums text-red-500 ${urgent ? "animate-pulse" : ""}`}
               style={{ textShadow: "0 0 10px rgba(239,68,68,0.9)" }}
             >
-              0:{String(timeLeft).padStart(2, "0")}
+              {continuous ? "7" : "0:" + String(timeLeft).padStart(2, "0")}
             </span>
-            <span className="text-[7px] font-bold uppercase tracking-widest text-white/40">Round Clock</span>
+            <span className="text-[7px] font-bold uppercase tracking-widest text-white/40">{continuous ? "First to" : "Round Clock"}</span>
           </div>
           <div className="flex flex-col items-center px-2.5">
             <span className="text-[8px] font-black uppercase tracking-wide text-red-300">Rival</span>
             <span className="text-xl font-black leading-none text-red-300" style={{ textShadow: "0 0 8px rgba(248,113,113,0.85)" }}>
-              {oppScore + (auto ? roundPoints : 0)}
+              {continuous ? matchScores[1] : oppScore + (auto ? roundPoints : 0)}
             </span>
           </div>
         </div>
