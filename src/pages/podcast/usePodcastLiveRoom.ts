@@ -110,6 +110,8 @@ export function usePodcastLiveRoom(opts: {
   canPublish?: boolean;
   /** Cap on tracked LiveKit participants (room presence). Defaults to 6. */
   maxParticipants?: number;
+  /** Awaited before the join token is requested (a host registers the room's session first). */
+  beforeConnect?: () => Promise<unknown>;
 }) {
   const { roomName, displayName, enabled, publish = true, audioOnly = false } = opts;
   const canPublish = opts.canPublish ?? publish;
@@ -134,6 +136,8 @@ export function usePodcastLiveRoom(opts: {
   // call to `refresh`, however it was bound, reads the live value at call time.
   const hostIdentityRef = useRef<string>(opts.hostIdentity ?? "");
   const maxParticipantsRef = useRef(maxParticipants);
+  const beforeConnectRef = useRef(opts.beforeConnect);
+  beforeConnectRef.current = opts.beforeConnect;
 
   useEffect(() => {
     if (opts.hostIdentity) hostIdentityRef.current = opts.hostIdentity;
@@ -180,6 +184,8 @@ export function usePodcastLiveRoom(opts: {
       setConnState("connecting");
       setError(null);
       try {
+        await beforeConnectRef.current?.();
+        if (cancelled) return;
         const { data, error: fnErr } = await supabase.functions.invoke("livekit-token", {
           body: { room: roomName, identity: opts.identity, name: displayName, canPublish },
         });

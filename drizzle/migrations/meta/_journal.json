@@ -64,6 +64,13 @@
       "when": 1796499376701,
       "tag": "0008_radio_station_capacity_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796499880908,
+      "tag": "0009_live_stage_grants",
+      "breakpoints": true
     }
   ]
 }

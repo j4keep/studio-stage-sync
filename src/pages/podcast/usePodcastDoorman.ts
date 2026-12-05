@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { RoomVisibility, PodcastSecurity } from "./PodcastInviteSheet";
+import { stageAction } from "@/lib/live-stage";
 
 export type PendingRequest = {
   reqId: string;
@@ -189,14 +190,20 @@ export function usePodcastDoorman({ sessionId, isHost, displayName, security }: 
     if (isHost) return;
     setStatus("requesting");
     setRejectReason(null);
-    send({
-      type: "request",
-      reqId: reqIdRef.current,
-      name: displayName,
-      password,
-      requestType,
+    // The server records who is asking before the host hears about it, so the host's answer applies to this account.
+    void stageAction("request", sessionId, {
+      kind: requestType === "call-in" ? "call_in" : "guest",
+      requestId: reqIdRef.current,
+    }).finally(() => {
+      send({
+        type: "request",
+        reqId: reqIdRef.current,
+        name: displayName,
+        password,
+        requestType,
+      });
     });
-  }, [isHost, displayName, send]);
+  }, [isHost, displayName, send, sessionId]);
 
   /* ---------- host actions ---------- */
   const decide = useCallback((reqId: string, accepted: boolean, reason?: string) => {
@@ -204,39 +211,57 @@ export function usePodcastDoorman({ sessionId, isHost, displayName, security }: 
     setPending((p) => p.filter((x) => x.reqId !== reqId));
   }, [send]);
 
+  // The server admits (it holds the four-person stage limit); the guest is told only after it has answered.
+  const admit = useCallback((reqId: string) => {
+    setPending((p) => p.filter((x) => x.reqId !== reqId));
+    void stageAction("admit", sessionId, { requestId: reqId }).then((res) => {
+      if (!res.ok && res.reason === "stage_full") {
+        send({ type: "decision", reqId, accepted: false, reason: "The broadcast stage is full" });
+        return;
+      }
+      send({ type: "decision", reqId, accepted: true });
+    });
+  }, [send, sessionId]);
+
   const accept = useCallback((reqId: string) => {
     send({ type: "screen-stop", reqId });
-    decide(reqId, true);
-  }, [decide, send]);
+    admit(reqId);
+  }, [admit, send]);
   const reject = useCallback((reqId: string, reason?: string) => {
     send({ type: "screen-stop", reqId });
+    void stageAction("decline", sessionId, { requestId: reqId });
     decide(reqId, false, reason);
-  }, [decide, send]);
+  }, [decide, send, sessionId]);
 
   const startScreen = useCallback((reqId: string) => {
     if (!isHost) return;
-    send({ type: "screen-start", reqId });
-  }, [isHost, send]);
+    // The caller can only open their microphone once the server has allowed it.
+    void stageAction("screen", sessionId, { requestId: reqId }).finally(() => send({ type: "screen-start", reqId }));
+  }, [isHost, send, sessionId]);
 
   const stopScreen = useCallback((reqId: string) => {
     if (!isHost) return;
     send({ type: "screen-stop", reqId });
-  }, [isHost, send]);
+    void stageAction("unscreen", sessionId, { requestId: reqId });
+  }, [isHost, send, sessionId]);
 
   const endSession = useCallback((reason?: string) => {
     if (!isHost) return;
     send({ type: "ended", reason: reason || "Host ended the session" });
-  }, [isHost, send]);
+    void stageAction("end", sessionId);
+  }, [isHost, send, sessionId]);
 
   const forceMute = useCallback((targetName: string) => {
     if (!isHost) return;
     send({ type: "force-mute", target: targetName });
   }, [isHost, send]);
 
-  const kick = useCallback((targetName: string, reason?: string) => {
+  const kick = useCallback((targetName: string, reason?: string, identity?: string) => {
     if (!isHost) return;
     send({ type: "kicked", target: targetName, reason: reason || "Removed by host" });
-  }, [isHost, send]);
+    // The server takes the pass away and disconnects them; the message above only updates their screen.
+    if (identity) void stageAction("revoke", sessionId, { identity });
+  }, [isHost, send, sessionId]);
 
   const validatePassword = useCallback((submitted?: string) => {
     const sec = secRef.current;
@@ -256,10 +281,10 @@ export function usePodcastDoorman({ sessionId, isHost, displayName, security }: 
       if (sec?.visibility === "password" && !validatePassword(p.password)) {
         decide(p.reqId, false, "Wrong password");
       } else {
-        decide(p.reqId, true);
+        admit(p.reqId);
       }
     });
-  }, [pending, isHost, decide, validatePassword]);
+  }, [pending, isHost, decide, admit, validatePassword]);
 
   return useMemo(() => ({
     status,

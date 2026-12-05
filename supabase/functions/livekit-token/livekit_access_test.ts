@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { classifyRoom, decideLiveAccess, deriveIdentity, type LiveLookups, validRoomName } from "./access.ts";
+import { classifyRoom, decideLiveAccess, deriveIdentity, type LiveLookups, type StageState, stageEnforced, validRoomName } from "../_shared/livekit-access.ts";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -8,7 +8,7 @@ const ID = "44444444-4444-4444-8444-444444444444";
 
 const boom = () => Promise.reject(new Error("lookup should not run"));
 const base: LiveLookups = {
-  battle: boom, game: boom, isConversationMember: boom, interview: boom, yajtv: boom, circleLive: boom, station: boom,
+  battle: boom, game: boom, isConversationMember: boom, interview: boom, yajtv: boom, circleLive: boom, station: boom, stage: boom,
 };
 const decide = (room: string, user: string, publish: boolean, l: Partial<LiveLookups>) =>
   decideLiveAccess(room, user, publish, { ...base, ...l });
@@ -136,4 +136,63 @@ Deno.test("Meet stage and local podcast rooms keep working and are reported as u
   assert(guest.allow && guest.role === "unverified" && !guest.publishVerified);
   const pod = await decide("pod_lx1abc9k2f", ME, true, {});
   assert(pod.allow && pod.canPublish && !pod.publishVerified);
+});
+
+Deno.test("stage enforcement is off unless the switch is exactly on", () => {
+  for (const v of [undefined, null, "", "true", "1", "ON", "off", " on"]) assertEquals(stageEnforced(v), false);
+  assertEquals(stageEnforced("on"), true);
+});
+
+const enforce = { enforceStage: true };
+const stageOf = (grant: StageState["grant"], status = "live", host = OTHER) => () => Promise.resolve({ host_user_id: host, status, grant });
+const pub = () => Promise.resolve({ owner_user_id: OTHER, is_public: true });
+
+Deno.test("enforced radio: audience subscribes only, guests publish, callers are microphone-only", async () => {
+  const room = `radio-${ID}-${THIRD}`;
+  const run = (stage: LiveLookups["stage"], user = ME, publish = true) =>
+    decideLiveAccess(room, user, publish, { ...base, station: pub, stage }, enforce);
+
+  const owner = await run(boom, OTHER);
+  assert(owner.allow && owner.canPublish && owner.role === "host", "the station owner hosts without any pass");
+  for (const stage of [() => Promise.resolve(null), stageOf(null), stageOf({ kind: "guest", status: "requested" }),
+    stageOf({ kind: "guest", status: "declined" }), stageOf({ kind: "guest", status: "revoked" }), stageOf({ kind: "call_in", status: "revoked" })]) {
+    const d = await run(stage);
+    assert(d.allow && !d.canPublish && d.role === "viewer" && d.publishVerified, "no active pass means listen only");
+  }
+  const guest = await run(stageOf({ kind: "guest", status: "active" }));
+  assert(guest.allow && guest.canPublish && !guest.micOnly && guest.role === "participant");
+  const caller = await run(stageOf({ kind: "call_in", status: "active" }));
+  assert(caller.allow && caller.canPublish && caller.micOnly === true);
+  const screened = await run(stageOf({ kind: "call_in", status: "screening" }));
+  assert(screened.allow && screened.canPublish && screened.micOnly === true);
+  const quiet = await run(stageOf({ kind: "guest", status: "active" }), ME, false);
+  assert(quiet.allow && !quiet.canPublish);
+  const ended = await run(stageOf({ kind: "guest", status: "active" }, "ended"));
+  assert(!ended.allow && ended.status === 403, "an ended broadcast admits nobody but its host");
+  const claimed = await run(stageOf(null, "live", ME));
+  assert(claimed.allow && !claimed.canPublish, "a stage record cannot make a non-owner the host of a station room");
+});
+
+Deno.test("enforced podcast room: the account that opened it hosts; nobody publishes without a record", async () => {
+  const run = (stage: LiveLookups["stage"], user = ME) => decideLiveAccess("pod_lx1abc9k2f", user, true, { ...base, stage }, enforce);
+  const unopened = await run(() => Promise.resolve(null));
+  assert(unopened.allow && !unopened.canPublish && unopened.role === "viewer");
+  const host = await run(stageOf(null, "live", ME));
+  assert(host.allow && host.canPublish && host.role === "host");
+  const hostAfterEnd = await run(stageOf(null, "ended", ME));
+  assert(hostAfterEnd.allow && hostAfterEnd.role === "host");
+  const stranger = await run(stageOf(null));
+  assert(stranger.allow && !stranger.canPublish);
+  const guest = await run(stageOf({ kind: "guest", status: "active" }));
+  assert(guest.allow && guest.canPublish && !guest.micOnly);
+  const late = await run(stageOf({ kind: "guest", status: "active" }, "ended"));
+  assert(!late.allow);
+});
+
+Deno.test("enforcement leaves every other room type untouched", async () => {
+  const battle = () => Promise.resolve({ challenger_id: ME, opponent_id: OTHER });
+  const d = await decideLiveAccess(`battle-${ID}`, ME, true, { ...base, battle }, enforce);
+  assert(d.allow && d.canPublish);
+  const meet = await decideLiveAccess(`meet_stage_${ME}`, OTHER, true, base, enforce);
+  assert(meet.allow && meet.canPublish && !meet.publishVerified);
 });

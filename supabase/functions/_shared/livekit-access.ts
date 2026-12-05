@@ -58,7 +58,20 @@ export type LiveLookups = {
   /** Must read with the caller's own access, so a session the caller may not see comes back as null. */
   circleLive: (room: string) => Promise<{ host_user_id: string; status: string } | null>;
   station: (id: string) => Promise<{ owner_user_id: string; is_public: boolean } | null>;
+  /** Server-owned stage record of a radio or podcast room, with the caller's own pass. Only read when stage enforcement is on. */
+  stage: (room: string, userId: string) => Promise<StageState | null>;
 };
+export type StageState = {
+  host_user_id: string;
+  status: string;
+  grant: { kind: string; status: string } | null;
+};
+
+export const STAGE_ENV = "LIVE_STAGE_ENFORCE";
+/** Stage enforcement is off unless the secret is exactly "on". */
+export function stageEnforced(raw: string | undefined | null): boolean {
+  return raw === "on";
+}
 
 export type LiveRole = "host" | "participant" | "viewer" | "unverified";
 export type LiveDecision =
@@ -68,6 +81,8 @@ export type LiveDecision =
     role: LiveRole;
     /** False when publish rights could not be tied to a server record and follow the request as before. */
     publishVerified: boolean;
+    /** Publishing is limited to the microphone (audio-only call-ins and callers being screened). */
+    micOnly?: boolean;
   }
   | { allow: false; status: number; code: string; error: string };
 
@@ -75,9 +90,9 @@ const deny = (code: string, error: string, status = 403): LiveDecision => ({ all
 const NOT_FOUND = deny("room_not_found", "This live room is not available.", 404);
 
 /**
- * Rooms where a host admits people to the stage from the browser only (no server record of the approval):
- * circle lives, Meet stages, radio stations and local podcast sessions. Their non-host publish right stays
- * as requested; everything else about them (identity, host, visibility) is derived here.
+ * Rooms where a host admits people to the stage. Circle lives and Meet stages still decide that in the browser only.
+ * Radio and podcast rooms have server records (live_stage_sessions / live_stage_grants, written by the live-stage
+ * function); they decide publish rights once stage enforcement is on, and until then the request is followed as before.
  */
 export const STAGE_DOOR: ReadonlyArray<RoomClass["kind"]> = ["circle-live", "meet-stage", "radio", "legacy"];
 
@@ -86,6 +101,7 @@ export async function decideLiveAccess(
   userId: string,
   wantsPublish: boolean,
   lookups: LiveLookups,
+  opts: { enforceStage?: boolean } = {},
 ): Promise<LiveDecision> {
   const cls = classifyRoom(room);
   switch (cls.kind) {
@@ -136,11 +152,30 @@ export async function decideLiveAccess(
       if (!s) return NOT_FOUND;
       if (s.owner_user_id === userId) return { allow: true, canPublish: wantsPublish, role: "host", publishVerified: true };
       if (!s.is_public) return deny("private_station", "This station is private.");
-      return { allow: true, canPublish: wantsPublish, role: "unverified", publishVerified: false };
+      if (!opts.enforceStage) return { allow: true, canPublish: wantsPublish, role: "unverified", publishVerified: false };
+      return fromStage(await lookups.stage(room, userId), userId, wantsPublish, false);
     }
-    case "legacy":
-      return { allow: true, canPublish: wantsPublish, role: "unverified", publishVerified: false };
+    case "legacy": {
+      if (!opts.enforceStage) return { allow: true, canPublish: wantsPublish, role: "unverified", publishVerified: false };
+      return fromStage(await lookups.stage(room, userId), userId, wantsPublish, true);
+    }
   }
+}
+
+/** Publish rights from the server-owned stage record: host, admitted guest, audio-only caller, or audience. */
+function fromStage(st: StageState | null, userId: string, wantsPublish: boolean, hostFromRecord: boolean): LiveDecision {
+  if (st && hostFromRecord && st.host_user_id === userId) {
+    return { allow: true, canPublish: wantsPublish, role: "host", publishVerified: true };
+  }
+  if (st && st.status !== "live") return deny("live_ended", "This live has ended.");
+  const g = st?.grant ?? null;
+  if (g?.status === "active" && g.kind === "guest") {
+    return { allow: true, canPublish: wantsPublish, role: "participant", publishVerified: true };
+  }
+  if ((g?.status === "active" && g.kind === "call_in") || g?.status === "screening") {
+    return { allow: true, canPublish: wantsPublish, role: "participant", publishVerified: true, micOnly: true };
+  }
+  return { allow: true, canPublish: false, role: "viewer", publishVerified: true };
 }
 
 /**

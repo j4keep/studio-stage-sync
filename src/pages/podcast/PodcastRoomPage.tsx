@@ -14,6 +14,7 @@ import PodcastEditorPro from "./PodcastEditorPro";
 import { usePodcastLiveRoom, type RoomParticipant } from "./usePodcastLiveRoom";
 import { PodcastRecovery, PodcastFinals, type RecoverySessionRow } from "./podcastRecoveryStore";
 import { supabase } from "@/integrations/supabase/client";
+import { stageAction } from "@/lib/live-stage";
 import PodcastInviteSheet, { type PodcastSecurity } from "./PodcastInviteSheet";
 import { usePodcastDoorman } from "./usePodcastDoorman";
 import { PodcastSessionStore, evaluateJoinGate, type ScheduledPodcastSession } from "./podcastSessionStore";
@@ -501,6 +502,8 @@ const PodcastRoomPage = () => {
     audioOnly: radioAudioMode,
     canPublish: fromRadio ? true : !isAudience,
     maxParticipants: isAudience ? 24 : 12,
+    // The server records this account as the room's host before it joins; guests and listeners register nothing.
+    beforeConnect: isHost ? () => stageAction("open", sessionId) : undefined,
   });
 
   useEffect(() => {
@@ -1201,7 +1204,7 @@ const PodcastRoomPage = () => {
             onMuteParticipant={(name: string) => { doorman.forceMute(name); toast({ title: `Muted ${name}` }); }}
             onKickParticipant={(name: string) => {
               if (!confirm(`Remove ${name} from the podcast?`)) return;
-              doorman.kick(name, "Removed by host");
+              doorman.kick(name, "Removed by host", room.participants.find((p) => p.name === name && !p.isLocal)?.id);
               toast({ title: `Removed ${name}` });
             }}
           />
@@ -1455,7 +1458,7 @@ const PodcastRoomPage = () => {
                       variant="destructive"
                       className="h-8 px-2 text-[10px]"
                       onClick={() => {
-                        doorman.kick(caller.name, "Host ended your call");
+                        doorman.kick(caller.name, "Host ended your call", caller.id);
                         toast({ title: "Caller removed", description: `${caller.name} was taken off air. The broadcast is still live.` });
                       }}
                     >

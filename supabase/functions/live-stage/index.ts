@@ -1,0 +1,130 @@
+// Host-owned stage control for radio and podcast rooms.
+// POST { action, room, kind?, requestId?, identity? } with the caller's session.
+//   open      host opens (or reopens) the room's session
+//   request   a signed-in account asks for a place: kind "guest" | "call_in", requestId
+//   screen / unscreen / admit / decline   host decision on a requestId
+//   revoke    host removes someone: requestId or their LiveKit identity
+//   end       host ends the session: every pass is revoked and the LiveKit room is closed
+// The database functions decide; this function then applies the result to people already connected, because an
+// issued token stays valid until it expires and cannot be taken back any other way.
+
+import { RoomServiceClient, TrackSource } from "npm:livekit-server-sdk@2.9.0";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3.23.8";
+import { classifyRoom, validRoomName } from "../_shared/livekit-access.ts";
+
+const Body = z.object({
+  action: z.enum(["open", "request", "screen", "unscreen", "admit", "decline", "revoke", "end"]),
+  room: z.string().refine(validRoomName, "invalid room"),
+  kind: z.enum(["guest", "call_in"]).optional(),
+  requestId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/).optional(),
+  identity: z.string().max(128).optional(),
+});
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const reply = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return reply(405, { ok: false, reason: "method_not_allowed" });
+  try {
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (!jwt) return reply(401, { ok: false, reason: "unauthenticated" });
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey) return reply(503, { ok: false, reason: "unavailable" });
+    const asUser = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: `Bearer ${jwt}` } },
+    });
+    const { data: userData, error: userErr } = await asUser.auth.getUser(jwt);
+    if (userErr || !userData?.user) return reply(401, { ok: false, reason: "unauthenticated" });
+    const me = userData.user.id;
+
+    const parsed = Body.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return reply(400, { ok: false, reason: "invalid_request", fields: parsed.error.flatten().fieldErrors });
+    const { action, room, kind, requestId, identity } = parsed.data;
+    const cls = classifyRoom(room).kind;
+    if (cls !== "radio" && cls !== "legacy") return reply(400, { ok: false, reason: "not_a_stage_room" });
+
+    const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+    const rpc = async (fn: string, args: Record<string, unknown>) => {
+      const { data, error } = await admin.rpc(fn, args);
+      if (error || !data || typeof data !== "object") throw new Error("stage_rpc_failed");
+      return data as Record<string, unknown>;
+    };
+
+    let result: Record<string, unknown>;
+    if (action === "open") {
+      result = await rpc("live_stage_open", { p_user: me, p_room: room });
+    } else if (action === "request") {
+      if (!kind || !requestId) return reply(400, { ok: false, reason: "invalid_request" });
+      result = await rpc("live_stage_request", { p_user: me, p_room: room, p_kind: kind, p_request_id: requestId });
+    } else if (action === "end") {
+      result = await rpc("live_stage_end", { p_host: me, p_room: room });
+    } else {
+      // The account id is the part of a LiveKit identity before "~"; only revoke may name a person that way.
+      const target = action === "revoke" && identity ? identity.split("~")[0] : null;
+      if (target !== null && !UUID.test(target)) return reply(400, { ok: false, reason: "invalid_request" });
+      if (!target && !requestId) return reply(400, { ok: false, reason: "invalid_request" });
+      result = await rpc("live_stage_decide", {
+        p_host: me, p_room: room, p_action: action, p_request_id: target ? null : requestId, p_target: target,
+      });
+    }
+    if (result.ok !== true) {
+      const reason = String(result.reason ?? "refused");
+      return reply(reason === "not_host" ? 403 : reason === "room_not_found" ? 404 : 409, { ok: false, reason });
+    }
+
+    // Apply the decision to connections that already exist. The database result stands even if this part fails;
+    // "applied" tells the caller whether live connections were actually changed.
+    let applied = true;
+    const lkUrl = Deno.env.get("LIVEKIT_URL");
+    const lkKey = Deno.env.get("LIVEKIT_API_KEY");
+    const lkSecret = Deno.env.get("LIVEKIT_API_SECRET");
+    if (action !== "open" && action !== "request" && action !== "decline") {
+      if (!lkUrl || !lkKey || !lkSecret) {
+        applied = false;
+      } else {
+        const svc = new RoomServiceClient(lkUrl.replace(/^ws/, "http"), lkKey, lkSecret);
+        const missing = (e: unknown) => /not.?found|does not exist|404/i.test(String((e as Error)?.message ?? e));
+        try {
+          if (action === "end") {
+            await svc.deleteRoom(room);
+          } else {
+            const connected = await svc.listParticipants(room);
+            const of = (uid: string) => connected.filter((p) => p.identity === uid || p.identity.startsWith(`${uid}~`));
+            const setPublish = async (uid: string, publish: boolean, micOnly: boolean) => {
+              for (const p of of(uid)) {
+                await svc.updateParticipant(room, p.identity, undefined, {
+                  canSubscribe: true,
+                  canPublishData: true,
+                  canPublish: publish,
+                  canPublishSources: publish && micOnly ? [TrackSource.MICROPHONE] : [],
+                });
+              }
+            };
+            const uid = String(result.user_id);
+            if (action === "revoke") {
+              for (const p of of(uid)) await svc.removeParticipant(room, p.identity);
+            } else if (action === "admit") {
+              await setPublish(uid, true, result.kind === "call_in");
+            } else if (action === "screen") {
+              for (const d of (result.demoted as string[] | undefined) ?? []) await setPublish(d, false, false);
+              await setPublish(uid, true, true);
+            } else if (action === "unscreen" && result.status !== "active") {
+              await setPublish(uid, false, false);
+            }
+          }
+        } catch (e) {
+          // A room nobody has joined yet has nothing to change.
+          if (!missing(e)) applied = false;
+        }
+      }
+    }
+    return reply(200, { ok: true, status: result.status ?? null, kind: result.kind ?? null, applied });
+  } catch {
+    return reply(503, { ok: false, reason: "unavailable" });
+  }
+});

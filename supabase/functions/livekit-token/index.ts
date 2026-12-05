@@ -1,12 +1,12 @@
 // Mints a LiveKit join token for a signed-in account.
 // POST { room: string, identity?: string, name?: string, canPublish?: boolean }
 // -> { token, url, identity, name, role, canPublish }
-// Identity and publish rights are derived in ./access.ts from the record that owns the room.
+// Identity and publish rights are derived in ../_shared/livekit-access.ts from the record that owns the room.
 // The token lifetime only bounds how late a token can be used to join; it is not a broadcast-length limit.
 
-import { AccessToken } from "npm:livekit-server-sdk@2.9.0";
+import { AccessToken, TrackSource } from "npm:livekit-server-sdk@2.9.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decideLiveAccess, deriveIdentity, type LiveLookups, validRoomName } from "./access.ts";
+import { decideLiveAccess, deriveIdentity, type LiveLookups, STAGE_ENV, stageEnforced, validRoomName } from "../_shared/livekit-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -71,11 +71,19 @@ Deno.serve(async (req) => {
       circleLive: (r) =>
         one(asUser.from("circle_live_sessions").select("host_user_id, status").eq("room", r).order("started_at", { ascending: false }).limit(1).maybeSingle()),
       station: (id) => one(admin.from("radio_stations").select("owner_user_id, is_public").eq("id", id).maybeSingle()),
+      stage: async (r, userId) => {
+        const s = await one(admin.from("live_stage_sessions").select("host_user_id, status").eq("room", r).maybeSingle());
+        if (!s) return null;
+        const g = await one(admin.from("live_stage_grants").select("kind, status").eq("room", r).eq("user_id", userId).maybeSingle());
+        return { host_user_id: s.host_user_id, status: s.status, grant: g };
+      },
     };
 
     let decision;
     try {
-      decision = await decideLiveAccess(room, user.id, body?.canPublish !== false, lookups);
+      decision = await decideLiveAccess(room, user.id, body?.canPublish !== false, lookups, {
+        enforceStage: stageEnforced(Deno.env.get(STAGE_ENV)),
+      });
     } catch {
       return reply(503, { error: "Live rooms are temporarily unavailable." });
     }
@@ -96,12 +104,13 @@ Deno.serve(async (req) => {
       roomJoin: true,
       room,
       canPublish: decision.canPublish,
+      ...(decision.canPublish && decision.micOnly ? { canPublishSources: [TrackSource.MICROPHONE] } : {}),
       canSubscribe: true,
       canPublishData: true,
     });
     const token = await at.toJwt();
 
-    return reply(200, { token, url, identity, name: displayName, role: decision.role, canPublish: decision.canPublish });
+    return reply(200, { token, url, identity, name: displayName, role: decision.role, canPublish: decision.canPublish, micOnly: decision.micOnly === true });
   } catch (e) {
     return reply(500, { error: String((e as Error)?.message ?? e) });
   }

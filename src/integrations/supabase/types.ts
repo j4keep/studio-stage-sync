@@ -2925,6 +2925,76 @@ export type Database = {
           },
         ]
       }
+      live_stage_grants: {
+        Row: {
+          created_at: string
+          kind: string
+          request_id: string
+          room: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          kind: string
+          request_id: string
+          room: string
+          status: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          kind?: string
+          request_id?: string
+          room?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_stage_grants_room_fkey"
+            columns: ["room"]
+            isOneToOne: false
+            referencedRelation: "live_stage_sessions"
+            referencedColumns: ["room"]
+          },
+        ]
+      }
+      live_stage_sessions: {
+        Row: {
+          ended_at: string | null
+          host_user_id: string
+          room: string
+          started_at: string
+          station_id: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ended_at?: string | null
+          host_user_id: string
+          room: string
+          started_at?: string
+          station_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          ended_at?: string | null
+          host_user_id?: string
+          room?: string
+          started_at?: string
+          station_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       marketplace_buyer_locations: {
         Row: {
           buyer_address: string | null
@@ -6568,6 +6638,33 @@ export type Database = {
         Returns: boolean
       }
       link_parent_to_teen: { Args: { p_code: string }; Returns: string }
+      live_stage_decide: {
+        Args: {
+          p_action: string
+          p_host: string
+          p_request_id: string
+          p_room: string
+          p_target: string
+        }
+        Returns: Json
+      }
+      live_stage_end: {
+        Args: { p_host: string; p_room: string }
+        Returns: Json
+      }
+      live_stage_open: {
+        Args: { p_room: string; p_user: string }
+        Returns: Json
+      }
+      live_stage_request: {
+        Args: {
+          p_kind: string
+          p_request_id: string
+          p_room: string
+          p_user: string
+        }
+        Returns: Json
+      }
       lookup_booking_by_session_code: {
         Args: { _code: string }
         Returns: {
