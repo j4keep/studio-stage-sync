@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildCandyCity } from "./sugar-rush-map";
+import { buildCandyCity, OPPOSITE, DELTA } from "./sugar-rush-map";
 import {
   MAX_HEARTS,
+  RESPAWN_GRACE,
+  advanceSugarRushStage,
   RUSH_DURATION,
   cavityWorldPos,
   initialSugarRushMaze,
@@ -41,7 +43,7 @@ describe("Candy City map generation", () => {
 });
 
 describe("player movement", () => {
-  it("moves along an open edge and only turns at a cell center", () => {
+  it("moves along an open edge and only turns perpendicular at a cell center", () => {
     const map = buildCandyCity();
     const dir = firstOpenDir(map);
     let st = initialSugarRushMaze();
@@ -53,9 +55,19 @@ describe("player movement", () => {
 
     // Feeding an arbitrary (possibly closed) direction mid-corridor must not instantly
     // redirect the player — the heading can only change once a cell center is reached.
-    const otherDirs = (["n", "s", "e", "w"] as const).filter((d) => d !== dir);
+    const otherDirs = (["n", "s", "e", "w"] as const).filter((d) => d !== dir && d !== OPPOSITE[dir]);
     st = step(st, desired(otherDirs[0]), 10);
     expect(st.player.heading).toBe(dir);
+  });
+
+  it("reverses immediately on an open corridor", () => {
+    const dir = firstOpenDir();
+    let st = step(initialSugarRushMaze(), desired(dir), 100);
+    const before = playerWorldPos(st);
+    st = step(st, desired(OPPOSITE[dir]), 10);
+    const after = playerWorldPos(st);
+    expect(st.player.heading).toBe(OPPOSITE[dir]);
+    expect((after.x-before.x)*DELTA[dir].dc+(after.y-before.y)*DELTA[dir].dr).toBeLessThan(0);
   });
 
   it("never has a heading pointing through a closed wall", () => {
@@ -109,16 +121,17 @@ describe("Dr. Cavity AI", () => {
     let st = initialSugarRushMaze();
     // Park the player somewhere fixed and put Cavity a few cells away, forced into chase.
     st.player = { from: map.start, to: map.start, edgeT: 0, heading: null };
-    st.cavity = { ...st.cavity, from: map.cavitySpawn, to: map.cavitySpawn, edgeT: 0, heading: null, mode: "chase" };
+    const d = firstOpenDir(map, map.start);
+    const adjacent = { c: map.start.c + DELTA[d].dc, r: map.start.r + DELTA[d].dr };
+    st.cavity = { ...st.cavity, from: adjacent, to: adjacent, edgeT: 0, heading: null, mode: "chase" };
 
     const before = Math.hypot(
       cavityWorldPos(st).x - playerWorldPos(st).x,
       cavityWorldPos(st).y - playerWorldPos(st).y,
     );
-    for (let i = 0; i < 200; i++) {
-      st = step(st, desired(null), 40);
-      st.cavity.mode = "chase"; // keep it committed to chasing for this test
-    }
+    // Observe pursuit before contact can trigger the intentional respawn relocation.
+    st = step(st, desired(null), 40);
+    expect(st.hearts).toBe(MAX_HEARTS);
     const after = Math.hypot(
       cavityWorldPos(st).x - playerWorldPos(st).x,
       cavityWorldPos(st).y - playerWorldPos(st).y,
@@ -215,6 +228,25 @@ describe("hearts, checkpoints and respawn", () => {
     expect(st.status).toBe("failed");
   });
 
+  it("retry protection relocates Cavity away from every checkpoint", () => {
+    for (const stage of [1,2,3]) {
+      for (const cp of buildCandyCity(stage).checkpoints) {
+        let st = initialSugarRushMaze(stage);
+        st.status="failed"; st.hearts=0; st.checkpoint=cp.index; st.checkpointCell={c:cp.c,r:cp.r};
+        st.score=123;
+        st=retryFromCheckpoint(st);
+        expect(st.invuln).toBe(RESPAWN_GRACE);
+        expect(st.score).toBe(123);
+        expect(st.stunned).toBe(0);
+        const enemy=cavityWorldPos(st), player=playerWorldPos(st);
+        expect(Math.hypot(enemy.x-player.x,enemy.y-player.y)).toBeGreaterThanOrEqual(7*st.map.cellSize);
+        st=step(st,desired(null),100);
+        expect(cavityWorldPos(st)).toEqual(enemy);
+        expect(st.hearts).toBe(MAX_HEARTS);
+      }
+    }
+  });
+
   it("retryFromCheckpoint restores full hearts and repositions at the checkpoint", () => {
     const map = buildCandyCity();
     const cp = map.checkpoints[0];
@@ -275,3 +307,10 @@ describe("scoreRun", () => {
     expect(summary.elapsedMs).toBeGreaterThanOrEqual(5000);
   });
 });
+
+ it("advances through distinct campaign stages without losing totals",()=>{
+   let st=initialSugarRushMaze();st.status="complete";st.score=100;st.treatsCollected=4;
+   const next=advanceSugarRushStage(st);expect(next.stage).toBe(2);expect(next.map).not.toBe(st.map);expect(next.score).toBe(350);expect(next.treatsCollected).toBe(4);
+   next.status="complete";const last=advanceSugarRushStage(next);expect(last.stage).toBe(3);expect(last.map).not.toBe(next.map);
+   last.status="complete";expect(advanceSugarRushStage(last)).toBe(last);
+ });
