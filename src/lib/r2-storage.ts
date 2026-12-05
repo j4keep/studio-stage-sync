@@ -110,7 +110,9 @@ export async function uploadToR2(
     safeName = safeName.replace(/\.[^/.]+$/, ".jpg");
   }
 
-  const key = options.folder ? `${options.folder}/${safeName}` : safeName;
+  // The server refuses keys with these characters, which would otherwise cut the stored name short.
+  // eslint-disable-next-line no-control-regex
+  const key = (options.folder ? `${options.folder}/${safeName}` : safeName).replace(/[#?\\\u0000-\u001f]/g, "_").trim();
   const contentType =
     uploadFile.type || options.mimeType || "application/octet-stream";
 
@@ -221,7 +223,7 @@ async function uploadViaPresignedPut(
           ...headers,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ key, contentType }),
+        body: JSON.stringify({ key, contentType, size: file.size }),
         signal: presignController.signal,
       });
       presignData = await presignRes.json().catch(() => null);
@@ -237,7 +239,7 @@ async function uploadViaPresignedPut(
       }
       // Last resort: supabase invoke
       const { data, error } = await supabase.functions.invoke("r2-presign", {
-        body: { key, contentType },
+        body: { key, contentType, size: file.size },
       });
       if (error || !data?.success || !data?.url) {
         return {
@@ -267,6 +269,8 @@ async function uploadViaPresignedPut(
         return { success: false, error: `Upload failed: ${response.status}` };
       }
       options.onProgress?.(100);
+      // Let the server record the size R2 actually stored; the upload itself is already done.
+      void supabase.functions.invoke("r2-presign", { body: { action: "confirm", key } }).catch(() => {});
       return { success: true, data: { key, url: publicUrl, size: file.size } };
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {

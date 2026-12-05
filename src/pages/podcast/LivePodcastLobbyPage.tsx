@@ -369,9 +369,10 @@ const LivePodcastLobbyPage = () => {
       if (episodeError || !episode) throw episodeError || new Error("Episode could not be created.");
       const prefix = `podcast/${episode.id}/upload-${crypto.randomUUID()}/`;
       const key = `${prefix}000000.webm`;
+      const { data: { session } } = await supabase.auth.getSession();
       const upload = await fetch(`${SUPABASE_URL}/functions/v1/r2-upload`, {
         method: "POST",
-        headers: { "x-upload-key": key, "x-upload-content-type": file.type || "video/webm", "Content-Type": file.type || "video/webm", "Content-Length": String(file.size) },
+        headers: { Authorization: `Bearer ${session?.access_token ?? ""}`, "x-upload-key": key, "x-upload-content-type": file.type || "video/webm", "Content-Type": file.type || "video/webm", "Content-Length": String(file.size) },
         body: file,
       });
       if (!upload.ok) throw new Error("Upload failed.");

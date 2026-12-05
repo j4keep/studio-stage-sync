@@ -1,4 +1,6 @@
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
+import { authorizeR2Key, requireR2User } from "../_shared/r2-access.ts";
+import { allowanceResponse, confirmStorage, releaseStorage, reserveStorage } from "../_shared/storage-allowance.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -8,12 +10,28 @@ const corsHeaders = {
 
 const BUCKET = 'wheuat-media';
 
+/** After a refused or failed write, make the ledger match what R2 really holds for the key. */
+async function settleFailedWrite(client: AwsClient, url: string, userId: string, key: string) {
+  try {
+    const head = await client.fetch(url, { method: 'HEAD' });
+    const stored = Number(head.headers.get('content-length'));
+    if (head.ok && Number.isSafeInteger(stored)) await confirmStorage(userId, key, stored);
+    else if (head.status === 404) await releaseStorage(key);
+  } catch (e) {
+    console.error('storage settle failed', e);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
+    // Only a verified signed-in account may upload, and only to a path it owns.
+    const user = await requireR2User(req, corsHeaders);
+    if (user instanceof Response) return user;
+
     const accessKeyId = Deno.env.get('R2_ACCESS_KEY_ID')?.trim();
     const secretAccessKey = Deno.env.get('R2_SECRET_ACCESS_KEY')?.trim();
     const accountId = Deno.env.get('R2_ACCOUNT_ID')?.trim();
@@ -29,27 +47,49 @@ Deno.serve(async (req) => {
     const uploadKey = req.headers.get('x-upload-key');
     if (uploadKey) {
       const mimeType = req.headers.get('x-upload-content-type') || 'application/octet-stream';
-      const key = uploadKey;
+      const access = await authorizeR2Key('upload', uploadKey, user, corsHeaders);
+      if (access instanceof Response) return access;
+      const key = access.key;
       const url = `${r2Url}/${BUCKET}/${key}`;
       console.log('Streaming upload to:', url);
 
+      if (access.createOnly) {
+        const existing = await client.fetch(url, { method: 'HEAD' });
+        if (existing.ok) {
+          return new Response(JSON.stringify({ success: false, error: 'A file with this name already exists', code: 'already_exists' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
+      }
+
       // Buffer the body so we can send Content-Length to R2
       const bodyBuffer = await req.arrayBuffer();
+      const reservation = await reserveStorage(user.userId, key, bodyBuffer.byteLength);
+      if (reservation.refused) return allowanceResponse(reservation, corsHeaders);
       const r2Response = await client.fetch(url, {
         method: 'PUT',
-        headers: { 'Content-Type': mimeType, 'Content-Length': bodyBuffer.byteLength.toString() },
+        headers: {
+          'Content-Type': mimeType,
+          'Content-Length': bodyBuffer.byteLength.toString(),
+          // Shared folders are create-only: R2 refuses the write when the object already exists.
+          ...(access.createOnly ? { 'If-None-Match': '*' } : {}),
+        },
         body: bodyBuffer,
       });
 
       if (!r2Response.ok) {
+        // A lost create-only race leaves only a reservation, which expires by itself; the object is someone else's.
+        if (r2Response.status !== 412) await settleFailedWrite(client, url, user.userId, key);
+        if (r2Response.status === 412) {
+          await r2Response.text();
+          return new Response(JSON.stringify({ success: false, error: 'A file with this name already exists', code: 'already_exists' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
         const errorText = await r2Response.text();
         console.error('R2 streaming upload error:', r2Response.status, errorText);
         return new Response(JSON.stringify({ success: false, error: `R2 upload failed: ${r2Response.status}` }), { status: r2Response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
       await r2Response.text();
+      await confirmStorage(user.userId, key, bodyBuffer.byteLength);
 
-      const contentLength = req.headers.get('content-length');
-      const size = contentLength ? parseInt(contentLength) : 0;
+      const size = bodyBuffer.byteLength;
       console.log('Streaming upload successful:', key, size, 'bytes');
       return new Response(JSON.stringify({ success: true, key, url, size }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
@@ -85,22 +125,40 @@ Deno.serve(async (req) => {
       folder = body.folder || '';
     }
 
-    const key = folder ? `${folder}/${fileName}` : fileName;
+    const access = await authorizeR2Key('upload', folder ? `${folder}/${fileName}` : fileName, user, corsHeaders);
+    if (access instanceof Response) return access;
+    const key = access.key;
     const url = `${r2Url}/${BUCKET}/${key}`;
     console.log('Uploading to:', url);
 
+    if (access.createOnly) {
+      const existing = await client.fetch(url, { method: 'HEAD' });
+      if (existing.ok) {
+        return new Response(JSON.stringify({ success: false, error: 'A file with this name already exists', code: 'already_exists' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+    }
+
+    const reservation = await reserveStorage(user.userId, key, fileData.byteLength);
+    if (reservation.refused) return allowanceResponse(reservation, corsHeaders);
     const r2Response = await client.fetch(url, {
       method: 'PUT',
-      headers: { 'Content-Type': mimeType },
+      headers: { 'Content-Type': mimeType, ...(access.createOnly ? { 'If-None-Match': '*' } : {}) },
       body: fileData,
     });
 
     if (!r2Response.ok) {
+      // A lost create-only race leaves only a reservation, which expires by itself; the object is someone else's.
+      if (r2Response.status !== 412) await settleFailedWrite(client, url, user.userId, key);
+      if (r2Response.status === 412) {
+        await r2Response.text();
+        return new Response(JSON.stringify({ success: false, error: 'A file with this name already exists', code: 'already_exists' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
       const errorText = await r2Response.text();
       console.error('R2 upload error:', r2Response.status, errorText);
       return new Response(JSON.stringify({ success: false, error: `R2 upload failed: ${r2Response.status}` }), { status: r2Response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     await r2Response.text();
+    await confirmStorage(user.userId, key, fileData.byteLength);
 
     console.log('Upload successful:', key);
     return new Response(JSON.stringify({ success: true, key, url, size: fileData.byteLength }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });

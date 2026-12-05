@@ -1,4 +1,6 @@
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
+import { authorizeR2Key, requireR2User } from "../_shared/r2-access.ts";
+import { releaseStorage } from "../_shared/storage-allowance.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -23,11 +25,14 @@ Deno.serve(async (req) => {
   }
 
   try {
+    // Only a verified signed-in account may delete, and only files it owns.
+    const user = await requireR2User(req, corsHeaders);
+    if (user instanceof Response) return user;
+    const body = await req.json().catch(() => null);
+    const access = await authorizeR2Key('delete', body?.key, user, corsHeaders);
+    if (access instanceof Response) return access;
+    const key = access.key;
     const { client, r2Url } = getClient();
-    const { key } = await req.json();
-    if (!key) {
-      return new Response(JSON.stringify({ success: false, error: 'key is required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
 
     const requestUrl = `${r2Url}/${BUCKET}/${key}`;
     const r2Response = await client.fetch(requestUrl, { method: 'DELETE' });
@@ -38,6 +43,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ success: false, error: `Delete failed: ${r2Response.status}` }), { status: r2Response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     await r2Response.text();
+    await releaseStorage(key);
     console.log('Delete successful:', key);
 
     return new Response(JSON.stringify({ success: true, key }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });

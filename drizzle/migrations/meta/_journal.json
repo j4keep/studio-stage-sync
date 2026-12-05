@@ -50,6 +50,13 @@
       "when": 1796497146770,
       "tag": "0006_ai_quota_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796498434754,
+      "tag": "0007_storage_allowance_foundation",
+      "breakpoints": true
     }
   ]
 }

@@ -5220,6 +5220,56 @@ export type Database = {
         }
         Relationships: []
       }
+      storage_allowance_limits: {
+        Row: {
+          max_bytes: number
+          tier: string
+        }
+        ComputedFields: never
+        Insert: {
+          max_bytes: number
+          tier: string
+        }
+        Update: {
+          max_bytes?: number
+          tier?: string
+        }
+        Relationships: []
+      }
+      storage_usage_objects: {
+        Row: {
+          actual_bytes: number | null
+          created_at: string
+          expires_at: string | null
+          object_key: string
+          reserved_bytes: number
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_bytes?: number | null
+          created_at?: string
+          expires_at?: string | null
+          object_key: string
+          reserved_bytes?: number
+          status: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          actual_bytes?: number | null
+          created_at?: string
+          expires_at?: string | null
+          object_key?: string
+          reserved_bytes?: number
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       store_products: {
         Row: {
           artist_name: string | null
@@ -6339,6 +6389,10 @@ export type Database = {
         Args: { p_country: string; p_dob: string }
         Returns: undefined
       }
+      confirm_storage_object: {
+        Args: { p_actual_bytes: number; p_key: string; p_user_id: string }
+        Returns: boolean
+      }
       create_game: {
         Args: {
           p_game_type: string
@@ -6567,12 +6621,22 @@ export type Database = {
           moderation_until: string
         }[]
       }
+      release_storage_object: { Args: { p_key: string }; Returns: boolean }
       request_or_confirm_battle_cancel: {
         Args: { p_battle_id: string }
         Returns: string
       }
       reserve_ai_quota: {
         Args: { p_feature: string; p_user_id: string }
+        Returns: Json
+      }
+      reserve_storage_bytes: {
+        Args: {
+          p_bytes: number
+          p_enforce: boolean
+          p_key: string
+          p_user_id: string
+        }
         Returns: Json
       }
       submit_deal_for_review: {
