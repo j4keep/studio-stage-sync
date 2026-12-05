@@ -552,6 +552,25 @@ export type Database = {
         }
         Relationships: []
       }
+      broadcast_limits: {
+        Row: {
+          max_live_host_seconds_month: number
+          max_stations: number
+          tier: string
+        }
+        ComputedFields: never
+        Insert: {
+          max_live_host_seconds_month: number
+          max_stations: number
+          tier: string
+        }
+        Update: {
+          max_live_host_seconds_month?: number
+          max_stations?: number
+          tier?: string
+        }
+        Relationships: []
+      }
       circle_content_comments: {
         Row: {
           body: string
@@ -3423,6 +3442,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      membership_enforcement: {
+        Row: {
+          enforced: boolean
+          feature: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          enforced?: boolean
+          feature: string
+          updated_at?: string
+        }
+        Update: {
+          enforced?: boolean
+          feature?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       messages: {
         Row: {
@@ -6610,6 +6648,10 @@ export type Database = {
       notify_circle_join_request: {
         Args: { p_circle_id: string }
         Returns: undefined
+      }
+      radio_station_slot_decision: {
+        Args: { p_enforce: boolean; p_owner: string }
+        Returns: Json
       }
       refresh_moderation_status: {
         Args: { p_user_id?: string }

@@ -1,15 +1,21 @@
-// Mints a LiveKit join token for an authenticated user.
+// Mints a LiveKit join token for a signed-in account.
 // POST { room: string, identity?: string, name?: string, canPublish?: boolean }
-// -> { token, url, identity }
+// -> { token, url, identity, name, role, canPublish }
+// Identity and publish rights are derived in ./access.ts from the record that owns the room.
+// The token lifetime only bounds how late a token can be used to join; it is not a broadcast-length limit.
 
 import { AccessToken } from "npm:livekit-server-sdk@2.9.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { decideLiveAccess, deriveIdentity, type LiveLookups, validRoomName } from "./access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+const reply = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -18,66 +24,85 @@ Deno.serve(async (req) => {
     const apiKey = Deno.env.get("LIVEKIT_API_KEY");
     const apiSecret = Deno.env.get("LIVEKIT_API_SECRET");
     const url = Deno.env.get("LIVEKIT_URL");
-    if (!apiKey || !apiSecret || !url) {
-      return new Response(JSON.stringify({ error: "LiveKit not configured" }), {
-        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    if (!apiKey || !apiSecret || !url) return reply(500, { error: "LiveKit not configured" });
 
-    const authHeader = req.headers.get("Authorization") ?? "";
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
-    if (!jwt) {
-      return new Response(JSON.stringify({ error: "Missing auth" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (!jwt) return reply(401, { error: "Missing auth" });
 
-    const sb = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: `Bearer ${jwt}` } } },
-    );
-    const { data: userData, error: userErr } = await sb.auth.getUser(jwt);
-    if (userErr || !userData?.user) {
-      return new Response(JSON.stringify({ error: "Invalid auth" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const asUser = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: `Bearer ${jwt}` } },
+    });
+    const { data: userData, error: userErr } = await asUser.auth.getUser(jwt);
+    if (userErr || !userData?.user) return reply(401, { error: "Invalid auth" });
     const user = userData.user;
 
     const body = await req.json().catch(() => ({}));
-    const room = String(body?.room ?? "").trim();
-    if (!room || room.length > 128 || !/^[a-zA-Z0-9_\-]+$/.test(room)) {
-      return new Response(JSON.stringify({ error: "Invalid room" }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const room = typeof body?.room === "string" ? body.room.trim() : "";
+    if (!validRoomName(room)) return reply(400, { error: "Invalid room" });
+
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey) return reply(503, { error: "Live rooms are temporarily unavailable." });
+    const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+    // A failed lookup must refuse the request, never fall through to "not found means allowed".
+    const one = async <T>(q: PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> => {
+      const { data, error } = await q;
+      if (error) throw new Error("lookup_failed");
+      return data;
+    };
+    const lookups: LiveLookups = {
+      battle: (id) => one(admin.from("battles").select("challenger_id, opponent_id").eq("id", id).maybeSingle()),
+      game: async (id, userId) => {
+        const g = await one(admin.from("games").select("host_user_id, is_live").eq("id", id).maybeSingle());
+        if (!g) return null;
+        const p = await one(admin.from("game_players").select("id").eq("game_id", id).eq("user_id", userId).limit(1).maybeSingle());
+        return { host_user_id: g.host_user_id, is_live: g.is_live === true, isPlayer: !!p };
+      },
+      isConversationMember: async (id, userId) =>
+        !!(await one(admin.from("conversation_participants").select("id").eq("conversation_id", id).eq("user_id", userId).limit(1).maybeSingle())),
+      interview: async (applicationId) => {
+        const a = await one(admin.from("job_applications").select("applicant_id, job_id").eq("id", applicationId).maybeSingle());
+        if (!a) return null;
+        const j = await one(admin.from("job_listings").select("employer_id").eq("id", a.job_id).maybeSingle());
+        return { applicant_id: a.applicant_id, employer_id: j?.employer_id ?? null };
+      },
+      yajtv: (r) =>
+        one(admin.from("yajtv_live_sessions").select("host_user_id, status").eq("room", r).order("started_at", { ascending: false }).limit(1).maybeSingle()),
+      circleLive: (r) =>
+        one(asUser.from("circle_live_sessions").select("host_user_id, status").eq("room", r).order("started_at", { ascending: false }).limit(1).maybeSingle()),
+      station: (id) => one(admin.from("radio_stations").select("owner_user_id, is_public").eq("id", id).maybeSingle()),
+    };
+
+    let decision;
+    try {
+      decision = await decideLiveAccess(room, user.id, body?.canPublish !== false, lookups);
+    } catch {
+      return reply(503, { error: "Live rooms are temporarily unavailable." });
     }
-    const identity = String(body?.identity ?? user.id).slice(0, 128);
+    if (!decision.allow) return reply(decision.status, { error: decision.error, code: decision.code });
+
+    const identity = await deriveIdentity(user.id, body?.identity);
     const displayName = String(
-      body?.name ?? user.user_metadata?.display_name ?? user.email?.split("@")[0] ?? "Guest"
+      body?.name ?? user.user_metadata?.display_name ?? user.email?.split("@")[0] ?? "Guest",
     ).slice(0, 64);
-    const canPublish = body?.canPublish !== false;
 
     const at = new AccessToken(apiKey, apiSecret, {
       identity,
       name: displayName,
-      ttl: 60 * 60 * 4, // 4h
+      ttl: 60 * 60 * 4,
+      metadata: JSON.stringify({ uid: user.id, role: decision.role }),
     });
     at.addGrant({
       roomJoin: true,
       room,
-      canPublish,
+      canPublish: decision.canPublish,
       canSubscribe: true,
       canPublishData: true,
     });
     const token = await at.toJwt();
 
-    return new Response(JSON.stringify({ token, url, identity, name: displayName }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return reply(200, { token, url, identity, name: displayName, role: decision.role, canPublish: decision.canPublish });
   } catch (e) {
-    return new Response(JSON.stringify({ error: String(e?.message ?? e) }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return reply(500, { error: String((e as Error)?.message ?? e) });
   }
 });

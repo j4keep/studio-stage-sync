@@ -57,6 +57,13 @@
       "when": 1796498434754,
       "tag": "0007_storage_allowance_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796499376701,
+      "tag": "0008_radio_station_capacity_foundation",
+      "breakpoints": true
     }
   ]
 }
