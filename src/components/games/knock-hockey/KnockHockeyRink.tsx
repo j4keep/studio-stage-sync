@@ -170,6 +170,7 @@ export default function KnockHockeyRink({
   const matchCompleteRef = useRef(onMatchComplete);
   matchCompleteRef.current = onMatchComplete;
   const serveUntil = useRef(0);
+  const stallAnchor = useRef({ x: RINK_CX, y: CENTER_LINE_Y, since: 0 });
   const targetRef = useRef<{x:number;y:number} | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const pointerRef = useRef<number | null>(null);
@@ -224,6 +225,7 @@ export default function KnockHockeyRink({
     targetRef.current = null;
     pointerRef.current = null;
     serveUntil.current = performance.now() + 700;
+    stallAnchor.current = { x: PUCK_START.x, y: PUCK_START.y, since: performance.now() };
     let completionTimer: number | undefined;
     setOnFire(false);
     setPopups([]);
@@ -314,8 +316,13 @@ export default function KnockHockeyRink({
         else { paddle.vx = 0; paddle.vy = 0; }
         // Opponent attacks only when the puck is reachable; otherwise defends its own goal.
         const attacking = puck.y < CENTER_LINE_Y - 10;
-        const tx = clamp(attacking ? puck.x + (puck.x < RINK_CX ? -12 : 12) : puck.x, RINK_X0+GOALIE_R, RINK_X1-GOALIE_R);
-        const ty = attacking ? clamp(puck.y-38, WALL_TOP+GOALIE_R, CENTER_LINE_Y-GOALIE_R) : GOALIE_Y;
+        // Do not chase the puck from an impossible position behind the end rail.
+        // Near a wall, approach from the open side instead of continually pinning it.
+        const nearTop = puck.y < WALL_TOP + GOALIE_R + PUCK_R + 12;
+        const nearSide = puck.x < RINK_X0 + GOALIE_R + PUCK_R + 12 || puck.x > RINK_X1 - GOALIE_R - PUCK_R - 12;
+        const sideOffset = nearSide ? (puck.x < RINK_CX ? 48 : -48) : (puck.x < RINK_CX ? -12 : 12);
+        const tx = clamp(attacking ? puck.x + sideOffset : puck.x, RINK_X0+GOALIE_R, RINK_X1-GOALIE_R);
+        const ty = attacking ? clamp(puck.y + (nearTop ? 48 : -38), WALL_TOP+GOALIE_R, CENTER_LINE_Y-GOALIE_R) : GOALIE_Y;
         moveBody(goalie, tx, ty, 380 + skill * 330);
         const score = (side: 0 | 1) => {
           const next: [number, number] = [...matchScoreRef.current];
@@ -331,6 +338,8 @@ export default function KnockHockeyRink({
             goalieRef.current = {x:RINK_CX,y:GOALIE_Y,vx:0,vy:0,targetX:RINK_CX};
             targetRef.current = null;
             serveUntil.current = performance.now() + 650;
+            stallAnchor.current = {x: puckRef.current.x, y: puckRef.current.y, since: performance.now()};
+            idleTicksRef.current = 0;
           }
         };
         // Small substeps prevent fast pucks passing through either paddle.
@@ -353,9 +362,30 @@ export default function KnockHockeyRink({
           if(puck.y<WALL_TOP+PUCK_R){if(mouth&&puck.vy<0){score(0);break;}puck.y=WALL_TOP+PUCK_R;puck.vy=Math.abs(puck.vy)*.92;}
           if(puck.y>WALL_BOTTOM-PUCK_R){if(mouth&&puck.vy>0){score(1);break;}puck.y=WALL_BOTTOM-PUCK_R;puck.vy=-Math.abs(puck.vy)*.92;}
         }
+        // A goal may have replaced the puck or ended the match during a substep.
+        // Never apply recovery to that previous puck.
+        if (endedRef.current || puckRef.current !== puck) { bump(); return; }
         puck.vx*=.993; puck.vy*=.993;
-        // Recover a stationary puck on the center line, where neither paddle can reach.
-        if(Math.hypot(puck.vx,puck.vy)<25){idleTicksRef.current++;if(idleTicksRef.current>180){puck.vy=puck.y<CENTER_LINE_Y?-100:100;idleTicksRef.current=0;}}else idleTicksRef.current=0;
+        // Use actual displacement, not velocity alone: repeated rail collisions can
+        // produce nonzero velocity forever while the puck remains in one corner.
+        const now = performance.now();
+        const anchor = stallAnchor.current;
+        if (Math.hypot(puck.x-anchor.x,puck.y-anchor.y)>PUCK_R*1.5) {
+          stallAnchor.current = {x:puck.x,y:puck.y,since:now};
+        } else if (now-anchor.since>=2200) {
+          // Neutral face-off on the side where the puck stalled. Move both paddles
+          // clear, preserve scores, and give control back without awarding a goal.
+          const upper = puck.y < CENTER_LINE_Y;
+          puck.x=RINK_CX;
+          puck.y=CENTER_LINE_Y+(upper?-105:105);
+          puck.vx=0; puck.vy=0;
+          paddle.x=RINK_CX; paddle.y=PADDLE_REST.y; paddle.vx=0; paddle.vy=0;
+          goalie.x=RINK_CX; goalie.y=GOALIE_Y; goalie.vx=0; goalie.vy=0;
+          targetRef.current=null;
+          stallAnchor.current={x:puck.x,y:puck.y,since:now};
+          serveUntil.current=now+500;
+          spawnPopup("PUCK RESET",RINK_CX,CENTER_LINE_Y);
+        }
         bump(); return;
       }
 
