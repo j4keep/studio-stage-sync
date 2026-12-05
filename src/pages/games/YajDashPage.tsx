@@ -12,6 +12,11 @@ type Item = { id: number; lane: number; y: number; kind: ItemKind };
 
 const LANES = 3;
 const SPEED_BASE = 0.5;
+const stageNames = ["City Streets","Neon District","Sunset Highway","Midnight Run","Final Sprint"];
+const stageSkies = ["#12335a","#472164","#a34c36","#152e50","#134b50"];
+const stageFor = (distance:number) => Math.min(5,1+Math.floor(distance/250));
+const laneX = (lane:number, y:number) => 50+(lane-1)*(.96*(.26+.74*Math.max(0,Math.min(1,(y-24)/76)))*100/3);
+const itemY = (y:number) => 31+y*.66;
 const isPickup = (kind: ItemKind) => kind === "star" || kind === "gem";
 
 function RunnerAvatar({ boosting = false }: { boosting?: boolean }) {
@@ -91,6 +96,12 @@ export default function YajDashPage() {
   const [lane, setLane] = useState(1);
   const [items, setItems] = useState<Item[]>([]);
   const [score, setScore] = useState(0);
+  const [distance,setDistance] = useState(0);
+  const [pickupPoints,setPickupPoints] = useState(0);
+  const distanceRef=useRef(0);
+  const itemsRef=useRef<Item[]>([]);
+  const runningRef=useRef(false);
+  const flashTimer=useRef<number|null>(null);
   const [running, setRunning] = useState(false);
   const [over, setOver] = useState(false);
   const [best, setBest] = useState(0);
@@ -124,6 +135,8 @@ export default function YajDashPage() {
 
   const stop = useCallback(
     (finalScore: number) => {
+      if(!runningRef.current)return;
+      runningRef.current=false;
       setRunning(false);
       setOver(true);
       setFlash("hit");
@@ -132,8 +145,9 @@ export default function YajDashPage() {
       window.setTimeout(() => setFlash(null), 450);
       if (raf.current) cancelAnimationFrame(raf.current);
       raf.current = null;
+      setBest(b=>Math.max(b,finalScore));
       if (user) {
-        void bumpStats(user.id, "yaj_dash", "win", finalScore).then(() => setBest((b) => Math.max(b, finalScore)));
+        void bumpStats(user.id, "yaj_dash", "loss", finalScore).catch(()=>toast({title:"Score could not be saved",description:"Your run is still displayed."}));
       }
     },
     [user?.id],
@@ -141,89 +155,72 @@ export default function YajDashPage() {
 
   const loop = useCallback(
     (t: number) => {
-      const dt = last.current ? Math.min(t - last.current, 40) : 16;
-      last.current = t;
-      spawn.current += dt;
-
-      setItems((prev) => {
-        const runDistance = scoreRef.current * 2.7;
-        const stageLevel = Math.min(5, 1 + Math.floor(runDistance / 250));
-        const speed = SPEED_BASE + Math.min(scoreRef.current / 360, 1.2) + (stageLevel - 1) * 0.06;
-        let next = prev.map((it) => ({ ...it, y: it.y + speed * (dt / 16) * 2.35 }));
-
-        const spawnDelay = Math.max(300, 690 - Math.min(scoreRef.current, 180) * 1.4 - (stageLevel - 1) * 28);
-        if (spawn.current > spawnDelay) {
-          spawn.current = 0;
-          const roll = Math.random();
-          const kind: ItemKind =
-            roll < 0.28 ? "star" :
-            roll < 0.46 ? "gem" :
-            roll < 0.64 ? "rock" :
-            roll < 0.82 ? "cone" :
-            "crate";
-          next.push({ id: nextId.current++, lane: Math.floor(Math.random() * LANES), y: -9, kind });
+      if(!runningRef.current)return;
+      const dt=last.current?Math.min(Math.max(0,t-last.current),40):16;
+      last.current=t;spawn.current+=dt;
+      const stage=stageFor(distanceRef.current);
+      const speed=SPEED_BASE+Math.min(distanceRef.current/1000,.8)+(stage-1)*.045;
+      distanceRef.current+=dt/1000*(14+speed*12);
+      scoreRef.current+=dt/1000*4;
+      const next=itemsRef.current.map(it=>({...it,y:it.y+speed*(dt/16)*2.35}));
+      const delay=Math.max(420,850-(stage-1)*85);
+      if(spawn.current>=delay){
+        spawn.current=0;
+        const roll=Math.random();
+        const kind:ItemKind=roll<.29?"star":roll<.48?"gem":roll<.65?"rock":roll<.82?"cone":"crate";
+        const occupied=new Set(next.filter(it=>!isPickup(it.kind)&&it.y<18).map(it=>it.lane));
+        const choices=Array.from({length:LANES},(_,i)=>i).filter(l=>isPickup(kind)||occupied.size<2||occupied.has(l));
+        const chosen=choices[Math.floor(Math.random()*choices.length)]??1;
+        next.push({id:nextId.current++,lane:chosen,y:-9,kind});
+      }
+      const field=playfieldRef.current?.getBoundingClientRect();
+      const runner=runnerRef.current?.getBoundingClientRect();
+      const survivors:Item[]=[];
+      for(const it of next){
+        const priorY=it.y-speed*(dt/16)*2.35;
+        let touching=false;
+        if(field&&runner&&field.width>0&&field.height>0){
+          const rx=runner.left+runner.width/2;
+          const ry=runner.top+runner.height*.60;
+          const target=(ry-field.top)/field.height*100;
+          const iy=itemY(it.y),prevY=itemY(priorY);
+          const ix=field.left+field.width*laneX(it.lane,target)/100;
+          const dx=Math.abs(ix-rx);
+          const tolerance=isPickup(it.kind)?Math.min(34,field.width*.085):Math.min(23,field.width*.055);
+          const dy=isPickup(it.kind)?30:21;
+          touching=dx<tolerance && prevY<=target+dy/field.height*100 && iy>=target-dy/field.height*100;
         }
-
-        const survivors: Item[] = [];
-        const fieldRect = playfieldRef.current?.getBoundingClientRect();
-        const runnerRect = runnerRef.current?.getBoundingClientRect();
-        const runnerX = runnerRect ? runnerRect.left + runnerRect.width / 2 : null;
-        const runnerY = runnerRect ? runnerRect.top + runnerRect.height * 0.55 : null;
-
-        for (const it of next) {
-          let touching = false;
-
-          if (fieldRect && runnerX !== null && runnerY !== null) {
-            // Use the object's actual perspective position, matching the rendering math below.
-            const roadWidth = 25 + Math.max(0, it.y) * 0.62;
-            const itemX = fieldRect.left + fieldRect.width / 2 + (it.lane - 1) * roadWidth;
-            const itemY = fieldRect.top + fieldRect.height * ((31 + it.y * 0.66) / 100);
-            const dx = Math.abs(itemX - runnerX);
-            const dy = Math.abs(itemY - runnerY);
-
-            // Pickups are intentionally a little forgiving; hazards require a cleaner overlap.
-            const xHit = isPickup(it.kind) ? dx < 34 : dx < 25;
-            const yHit = isPickup(it.kind) ? dy < 35 : dy < 28;
-            touching = xHit && yHit;
-          } else {
-            // Conservative fallback for the first frame before refs are measurable.
-            touching = it.y > 81 && it.y < 89 && it.lane === laneRef.current;
+        if(touching){
+          if(isPickup(it.kind)){
+            streakRef.current++;setStreak(streakRef.current);
+            const points=(it.kind==="gem"?14:10)+Math.min(streakRef.current*2,20);
+            scoreRef.current+=points;setPickupPoints(points);setFlash("star");
+            void yajDashSfx.pickup(streakRef.current);void yajDashSfx.streak(streakRef.current);
+            if(flashTimer.current!==null)window.clearTimeout(flashTimer.current);
+            flashTimer.current=window.setTimeout(()=>setFlash(null),220);
+            continue;
           }
-
-          if (touching) {
-            if (isPickup(it.kind)) {
-              streakRef.current += 1;
-              setStreak(streakRef.current);
-              const pickupValue = it.kind === "gem" ? 14 : 10;
-              scoreRef.current += pickupValue + Math.min(streakRef.current * 2, 20);
-              setScore(Math.floor(scoreRef.current));
-              setFlash("star");
-              void yajDashSfx.pickup(streakRef.current);
-              void yajDashSfx.streak(streakRef.current);
-              window.setTimeout(() => setFlash(null), 180);
-              continue;
-            }
-
-            streakRef.current = 0;
-            setStreak(0);
-            stop(Math.floor(scoreRef.current));
-            return [];
-          }
-
-          if (it.y < 110) survivors.push(it);
+          if(flashTimer.current!==null)window.clearTimeout(flashTimer.current);
+          setStreak(0);streakRef.current=0;setScore(Math.floor(scoreRef.current));setDistance(Math.floor(distanceRef.current));
+          itemsRef.current=[];setItems([]);stop(Math.floor(scoreRef.current));return;
         }
-        return survivors;
-      });
-
-      scoreRef.current += 0.06 * (dt / 16);
-      setScore(Math.floor(scoreRef.current));
-      raf.current = requestAnimationFrame(loop);
+        if(it.y<110)survivors.push(it);
+      }
+      itemsRef.current=survivors;setItems(survivors);
+      setDistance(Math.floor(distanceRef.current));setScore(Math.floor(scoreRef.current));
+      if(runningRef.current)raf.current=requestAnimationFrame(loop);
     },
     [stop],
   );
 
   const start = () => {
     void yajDashSfx.prime().then(() => yajDashSfx.start());
+    if(runningRef.current)return;
+    if(raf.current!==null)cancelAnimationFrame(raf.current);
+    if(flashTimer.current!==null)window.clearTimeout(flashTimer.current);
+    runningRef.current=true;
+    distanceRef.current=0;setDistance(0);itemsRef.current=[];
+    laneRef.current=1;touchStartX.current=null;
     scoreRef.current = 0;
     streakRef.current = 0;
     setScore(0);
@@ -241,18 +238,17 @@ export default function YajDashPage() {
 
   useEffect(() => {
     return () => {
+      runningRef.current=false;
       if (raf.current) cancelAnimationFrame(raf.current);
+      if(flashTimer.current!==null)window.clearTimeout(flashTimer.current);
     };
   }, []);
 
   const move = (dir: -1 | 1) => {
-    if (!running) return;
+    if (!runningRef.current) return;
     void yajDashSfx.prime().then(() => yajDashSfx.swipe());
-    setLane((l) => {
-      const nextLane = Math.max(0, Math.min(LANES - 1, l + dir));
-      laneRef.current = nextLane;
-      return nextLane;
-    });
+    const nextLane=Math.max(0,Math.min(LANES-1,laneRef.current+dir));
+    laneRef.current=nextLane;setLane(nextLane);
     setDragOffset(0);
     try {
       navigator.vibrate?.(8);
@@ -274,9 +270,8 @@ export default function YajDashPage() {
     }
   };
 
-  const speedLevel = Math.min(5, 1 + Math.floor(score / 45));
-  const distance = Math.floor(score * 2.7);
-  const stageLevel = Math.min(5, 1 + Math.floor(distance / 250));
+  const stageLevel=stageFor(distance);
+  const speedLevel=stageLevel;
 
   return (
     <div className="fixed inset-0 z-[100] overflow-hidden bg-[#06101c] text-white">
@@ -317,7 +312,7 @@ export default function YajDashPage() {
         </button>
 
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-black uppercase tracking-[0.26em] text-cyan-300">YAJ Arcade · Stage {stageLevel}</p>
+          <p className="text-[10px] font-black uppercase tracking-[0.26em] text-cyan-300">Stage {stageLevel} · {stageNames[stageLevel-1]}</p>
           <h1 className="text-lg font-black leading-none tracking-tight">YAJ Dash</h1>
         </div>
 
@@ -363,7 +358,7 @@ export default function YajDashPage() {
         }}
       >
         {/* dusk skyline */}
-        <div className="absolute inset-x-0 top-0 h-[48%] bg-[linear-gradient(180deg,#071425_0%,#12335a_58%,#f97316_145%)]" />
+        <div className="absolute inset-x-0 top-0 h-[48%]" style={{background:`linear-gradient(180deg,#071425 0%,${stageSkies[stageLevel-1]} 65%,#f97316 145%)`}} />
         <div className="absolute inset-x-0 top-[24%] h-[22%] opacity-80">
           {Array.from({ length: 14 }).map((_, i) => {
             const widths = [42, 58, 36, 70, 48];
@@ -403,12 +398,11 @@ export default function YajDashPage() {
             className="yaj-dash-road-lines absolute inset-0 opacity-80"
             style={{
               backgroundImage:
-                "repeating-linear-gradient(180deg,transparent 0 36px,rgba(255,255,255,.72) 36px 48px,transparent 48px 72px)",
+                "repeating-linear-gradient(180deg,transparent 0 36px,rgba(255,255,255,.10) 36px 39px,transparent 48px 72px)",
               backgroundSize: "100% 72px",
             }}
           />
-          <div className="absolute inset-y-0 left-1/3 w-[3px] -translate-x-1/2 bg-white/35" />
-          <div className="absolute inset-y-0 left-2/3 w-[3px] -translate-x-1/2 bg-white/35" />
+          <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M45.67 0 L33.33 100 M54.33 0 L66.67 100" fill="none" stroke="rgba(255,255,255,.55)" strokeWidth=".5" strokeDasharray="4 4"/></svg>
           <div className="absolute inset-y-0 left-0 w-[5px] bg-cyan-300/60 shadow-[0_0_12px_rgba(34,211,238,.65)]" />
           <div className="absolute inset-y-0 right-0 w-[5px] bg-fuchsia-400/60 shadow-[0_0_12px_rgba(232,121,249,.65)]" />
         </div>
@@ -455,15 +449,14 @@ export default function YajDashPage() {
         {/* objects */}
         {items.map((it) => {
           const perspective = 0.55 + (Math.max(0, it.y) / 100) * 0.75;
-          const roadWidth = 25 + Math.max(0, it.y) * 0.62;
-          const laneOffset = (it.lane - 1) * roadWidth;
+          const y=itemY(it.y);
           return (
             <div
               key={it.id}
               className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
               style={{
-                left: `calc(50% + ${laneOffset}px)`,
-                top: `${31 + it.y * 0.66}%`,
+                left: `${laneX(it.lane,y)}%`,
+                top: `${y}%`,
                 transform: `translate(-50%,-50%) scale(${perspective})`,
               }}
             >
@@ -475,14 +468,14 @@ export default function YajDashPage() {
         {/* runner */}
         <div
           ref={runnerRef}
-          className="absolute bottom-[9.5%] z-30"
+          className="absolute top-[86%] z-30"
           style={{
-            left: `${[34, 50, 66][lane]}%`,
-            transform: `translateX(calc(-50% + ${dragOffset}px))`,
+            left: `${laneX(lane,86)}%`,
+            transform: `translate(calc(-50% + ${dragOffset}px), -60%)`,
             transition:
               dragOffset !== 0
                 ? "none"
-                : "left 260ms cubic-bezier(0.22, 0.8, 0.2, 1), transform 180ms cubic-bezier(0.22, 0.8, 0.2, 1)",
+                : "left 140ms cubic-bezier(0.22, 0.8, 0.2, 1), transform 180ms cubic-bezier(0.22, 0.8, 0.2, 1)",
             willChange: "left, transform",
           }}
         >
@@ -494,7 +487,7 @@ export default function YajDashPage() {
 
         {flash === "star" && (
           <div className="yaj-pickup-pop pointer-events-none absolute left-1/2 top-[57%] z-50 rounded-full bg-amber-300 px-3 py-1 text-sm font-black text-black shadow-[0_0_24px_rgba(250,204,21,.85)]">
-            +{10 + Math.min(streak * 2, 20)}
+            +{pickupPoints}
           </div>
         )}
 
