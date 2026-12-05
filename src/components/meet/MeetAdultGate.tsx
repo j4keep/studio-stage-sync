@@ -16,7 +16,7 @@ export default function MeetAdultGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (policy && policy.dating_allowed === false) {
+  if (!policy || policy.age_band === "unknown" || policy.dating_allowed !== true) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 bg-background px-6 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
