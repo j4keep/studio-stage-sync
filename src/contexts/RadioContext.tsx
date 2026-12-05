@@ -121,13 +121,14 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
     audioRef.current = audio;
 
     audio.addEventListener("ended", () => {
+      if(trimAdvancingRef.current)return;
       const filtered = getFilteredFromRef();
-      if (filtered.length === 0) return;
+      if (filtered.length === 0) {setIsPlaying(false);return;}
 
       if (filtered.length === 1) {
         const start = Number(currentTrackRef.current?.trim_start_seconds || 0);
         audio.currentTime = Number.isFinite(start) && start > 0 ? start : 0;
-        audio.play().catch(() => {});
+        audio.play().catch(() => setIsPlaying(false));
         return;
       }
 
@@ -151,20 +152,22 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
       ) {
         trimAdvancingRef.current = true;
         const filtered = getFilteredFromRef();
-        if (!filtered.length) return;
+        if (!filtered.length) {trimAdvancingRef.current=false;setIsPlaying(false);return;}
         if (filtered.length === 1) {
           const start = Number(track.trim_start_seconds || 0);
           audio.currentTime = Number.isFinite(start) && start > 0 ? start : 0;
           trimAdvancingRef.current = false;
-          audio.play().catch(() => {});
+          audio.play().catch(() => setIsPlaying(false));
           return;
         }
+        audio.pause();
         setCurrentIndex(prev => (prev + 1) % filtered.length);
         setSongPlayCount(prev => prev + 1);
         setIsPlaying(true);
       }
     });
 
+    audio.addEventListener("error", () => { setIsPlaying(false); trimAdvancingRef.current=false; });
     audio.addEventListener("loadedmetadata", () => {
       const start = Number(currentTrackRef.current?.trim_start_seconds || 0);
       if (Number.isFinite(start) && start > 0 && start < audio.duration) {
@@ -216,9 +219,10 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!currentTrack?.audio_url) { audio.pause(); return; }
+    if (!currentTrack?.audio_url) { audio.pause(); if(isPlaying)setIsPlaying(false);return; }
 
     if (audio.src !== currentTrack.audio_url) {
+      setCurrentTime(0);setDuration(0);
       audio.src = currentTrack.audio_url;
       trimAdvancingRef.current = false;
     }
@@ -232,12 +236,16 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
     }
 
     if (isPlaying) {
-      audio.play().catch(() => {});
+      let cancelled=false;
+      void audio.play().then(()=>{
+      if(cancelled)return;
       if (!playTracked.current.has(currentTrack.id)) {
         playTracked.current.add(currentTrack.id);
         if (currentTrack.source === "podcast") incrementPodcastPlays(currentTrack.id);
         else if (currentTrack.source === "song") incrementSongPlays(currentTrack.id);
       }
+      }).catch(()=>{if(!cancelled)setIsPlaying(false);});
+      return ()=>{cancelled=true;};
     } else {
       audio.pause();
     }
@@ -328,18 +336,21 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   const toggle = useCallback(() => setIsPlaying(p => !p), []);
 
   const skip = useCallback(() => {
+    if(stationQueueRef.current)return;
     if (filteredSongs.length > 1) {
       setCurrentIndex((prev) => (prev + 1) % filteredSongs.length);
     }
   }, [filteredSongs.length]);
 
   const previous = useCallback(() => {
+    if(stationQueueRef.current)return;
     if (filteredSongs.length > 1) {
       setCurrentIndex((prev) => (prev - 1 + filteredSongs.length) % filteredSongs.length);
     }
   }, [filteredSongs.length]);
 
   const playTrack = useCallback((track: RadioTrack) => {
+    stationQueueRef.current=null;
     setStationQueue(null);
     setStationName(null);
     const genre = activeGenre === "All" || track.genre === activeGenre ? activeGenre : track.genre;
@@ -355,6 +366,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   }, [songs, activeGenre]);
 
   const setGenreFilter = useCallback((genre: string) => {
+    stationQueueRef.current=null;
     setStationQueue(null);
     setStationName(null);
     setActiveGenre(genre);
@@ -367,9 +379,10 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
 
   const seek = useCallback((time: number) => {
     const audio = audioRef.current;
-    if (audio) {
-      audio.currentTime = time;
-      setCurrentTime(time);
+    if (audio && !stationQueueRef.current && Number.isFinite(time) && Number.isFinite(audio.duration)) {
+      const target=Math.max(0,Math.min(time,audio.duration));
+      audio.currentTime = target;
+      setCurrentTime(target);
     }
   }, []);
 
@@ -378,6 +391,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const toggleShuffle = useCallback(() => {
+    if(stationQueueRef.current)return;
     setShuffled(prev => {
       const next = !prev;
       if (next) {
@@ -392,10 +406,12 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   }, [regenerateShuffle]);
 
   const playStationQueue = useCallback((tracks: RadioTrack[], name: string) => {
-    if (!tracks.length) return;
+    const playable=tracks.filter(track=>Boolean(track.audio_url));
+    if (!playable.length) return;
+    stationQueueRef.current=playable;
     setShuffled(false);
     setShuffleOrder([]);
-    setStationQueue(tracks);
+    setStationQueue(playable);
     setStationName(name);
     setCurrentIndex(0);
     setCurrentTime(0);
@@ -404,6 +420,7 @@ export const RadioProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const clearStationQueue = useCallback(() => {
+    stationQueueRef.current=null;
     setStationQueue(null);
     setStationName(null);
     setCurrentIndex(0);
