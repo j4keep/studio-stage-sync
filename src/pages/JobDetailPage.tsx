@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TranslatedText from "@/components/TranslatedText";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, MapPin, Clock, Bookmark, BookmarkCheck, Building2, Sparkles, Loader2, X, Upload, Plus, Trash2, ExternalLink, CheckCircle2, FileText, Flag } from "lucide-react";
@@ -52,6 +52,7 @@ export default function JobDetailPage() {
   const [applied, setApplied] = useState(false);
   const [showApply, setShowApply] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const applicationLock=useRef(false);
   const [aiGen, setAiGen] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [resumeSnapshot, setResumeSnapshot] = useState<any>(null);
@@ -237,10 +238,16 @@ export default function JobDetailPage() {
 
   const submitApplication = async () => {
     if (!user || !job) return toast.error("Please sign in first");
+    if (applicationLock.current || submitting || applied || uploadingResume || aiGen) return;
+    if (job.employer_id===user.id) return toast.error("You cannot apply to your own job.");
     if (!fullName.trim() || !email.trim() || !phone.trim() || !address.trim()) {
       return toast.error("Name, email, phone, and address are required");
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return toast.error("Enter a valid email address");
+    if(yearsExp && (!Number.isFinite(Number(yearsExp)) || Number(yearsExp)<0)) return toast.error("Enter valid years of experience");
+    applicationLock.current=true;
     setSubmitting(true);
+    try {
     const { data: inserted, error } = await supabase.from("job_applications").insert({
       job_id: job.id,
       applicant_id: user.id,
@@ -268,12 +275,14 @@ export default function JobDetailPage() {
       education_history: education.filter((e) => e.school.trim()) as any,
       references_json: [],
     }).select("id").maybeSingle();
-    setSubmitting(false);
-    if (error) return toast.error(error.message);
+    if (error) throw error;
+    if (!inserted?.id) throw new Error("Application could not be confirmed. Refresh before retrying.");
     setApplied(true);
     setShowApply(false);
     toast.success("Application sent!");
-    if (inserted?.id) void notifyJobEmployer(inserted.id);
+    void notifyJobEmployer(inserted.id);
+    } catch(e:any){toast.error(e?.message || "Could not send application");}
+    finally{applicationLock.current=false;setSubmitting(false);}
   };
 
 
