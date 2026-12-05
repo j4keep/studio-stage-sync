@@ -7015,6 +7015,15 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      yaj_pro_analytics: { Args: { p_days?: number }; Returns: Json }
+      yaj_pro_analytics_access: {
+        Args: { p_at: string; p_user: string }
+        Returns: string
+      }
+      yaj_pro_analytics_report: {
+        Args: { p_days: number; p_now: string; p_user: string }
+        Returns: Json
+      }
       yaj_upsert_circle_content: {
         Args: { p_row: Json }
         Returns: {

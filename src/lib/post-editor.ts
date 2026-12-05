@@ -122,6 +122,11 @@ export function stripBakedVisualMeta(meta: PostEditorMeta): PostEditorMeta {
   };
 }
 
+/** Visible caption text only, safe on a shortened caption where the hidden editor data is cut off mid-way. */
+export function captionPreviewText(raw: string | null | undefined): string {
+  return (raw ?? "").split(META_MARKER[0])[0].trim();
+}
+
 export function encodeCaptionWithMeta(caption: string, meta: PostEditorMeta): string {
   const trimmed = caption.trim();
   const hasMeta =
