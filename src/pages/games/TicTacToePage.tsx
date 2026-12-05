@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 import GameShell from "@/components/games/GameShell";
 import TicTacToeBoard from "@/components/games/TicTacToeBoard";
 import { useTurnGame } from "@/hooks/use-turn-game";
@@ -20,7 +21,6 @@ import {
   createMultiplayerGame,
   createSoloGame,
   recordMove,
-  updateGameState,
 } from "@/lib/games";
 import GameLiveDock from "@/components/games/live/GameLiveDock";
 import PendingChallengeGate from "@/components/games/PendingChallengeGate";
@@ -32,6 +32,8 @@ export default function TicTacToePage() {
   const { game, setGame, loading, refresh, me, opponent, opponentName, opponentAvatar } = useTurnGame(id, user?.id);
   const statsWritten = useRef<string | null>(null);
   const [invalid, setInvalid] = useState<number | null>(null);
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
 
   const board: Board = (game?.game_state?.board as Board) || EMPTY_BOARD;
   const moveNumber: number = game?.game_state?.moveNumber ?? 0;
@@ -45,29 +47,29 @@ export default function TicTacToePage() {
   const draw = isDraw(board);
   const roundFinished = Boolean(w) || draw;
   const finished = roundFinished && seriesRound >= 3;
+  const finalCounted = game?.status === "completed" || game?.game_state?.seriesFinalCounted === true;
   const projectedWins = {
-    X: seriesWins.X + (w === "X" ? 1 : 0),
-    O: seriesWins.O + (w === "O" ? 1 : 0),
+    X: seriesWins.X + (!finalCounted && w === "X" ? 1 : 0),
+    O: seriesWins.O + (!finalCounted && w === "O" ? 1 : 0),
   };
   const mySeriesWins = projectedWins[mySymbol];
   const oppSeriesWins = projectedWins[oppSymbol];
   const seriesDraw = finished && mySeriesWins === oppSeriesWins;
   const iWonSeries = finished && mySeriesWins > oppSeriesWins;
-  const myTurn = game?.status === "active" && game.current_turn_user_id === user?.id && !roundFinished;
+  const myTurn = !!me && !busy && game?.id === id && game?.status === "active" && game.current_turn_user_id === user?.id && !roundFinished;
 
   // Persist stats only after the third board so one quick grid no longer ends the match.
   useEffect(() => {
-    if (!game || !user || !finished || statsWritten.current === game.id) return;
-    if (game.status === "completed") {
-      statsWritten.current = game.id;
-      return;
-    }
+    if (!game || !user || !me || !finished || game.status !== "active" || statsWritten.current === game.id) return;
     statsWritten.current = game.id;
     const outcome = seriesDraw ? "draw" : iWonSeries ? "win" : "loss";
     const winnerId = seriesDraw ? null : iWonSeries ? user.id : (opponent?.user_id ?? null);
     void (async () => {
-      await updateGameState(game.id, {
+      try {
+      const { data, error } = await (supabase as any).from("games").update({
         status: "completed",
+        is_live: false,
+        live_ended_at: new Date().toISOString(),
         is_draw: seriesDraw,
         winner_user_id: winnerId,
         finished_at: new Date().toISOString(),
@@ -76,15 +78,18 @@ export default function TicTacToePage() {
           seriesRound: 3,
           seriesWins: projectedWins,
           seriesDraws: seriesDraws + (draw ? 1 : 0),
+          seriesFinalCounted: true,
         },
-      });
-      await bumpStats(user.id, "tic_tac_toe", outcome);
+      }).eq("id",game.id).eq("status","active").eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+      if (error) throw error;
+      if (data) { setGame(data); await bumpStats(user.id, "tic_tac_toe", outcome); }
       await refresh();
+      } catch { toast({title:"Could not save match result",description:"Your connection may have been interrupted.",variant:"destructive"}); await refresh(); }
     })();
   }, [finished, game?.id, game?.status, mySeriesWins, oppSeriesWins]);
 
   const applyMove = async (index: number) => {
-    if (!game || !user || !myTurn) return;
+    if (!game || !user || !myTurn || busyRef.current) return;
     if (!isLegalMove(board, index)) {
       setInvalid(index);
       window.setTimeout(() => setInvalid(null), 340);
@@ -92,59 +97,49 @@ export default function TicTacToePage() {
       return;
     }
 
-    const next = [...board];
-    next[index] = mySymbol;
-    let nextTurn = opponent?.user_id ?? null;
-    let n = moveNumber + 1;
-
-    // Optimistic UI
-    setGame({ ...game, game_state: { ...(game.game_state || {}), board: next, moveNumber: n }, current_turn_user_id: nextTurn });
-    await recordMove(game.id, user.id, n, { index, symbol: mySymbol });
-
-    // Solo mode: computer replies immediately.
-    if (game.mode === "solo" && !winner(next) && !isDraw(next)) {
-      const cpuSymbol = mySymbol === "X" ? "O" : "X";
-      const cpuIndex = computerMove(next, cpuSymbol);
-      if (cpuIndex >= 0) {
-        next[cpuIndex] = cpuSymbol;
-        n += 1;
-        await recordMove(game.id, null, n, { index: cpuIndex, symbol: cpuSymbol });
+    busyRef.current = true; setBusy(true);
+    try {
+      const next: Board = [...board];
+      next[index] = mySymbol;
+      let nextTurn = opponent?.user_id ?? null;
+      let n = moveNumber + 1;
+      const moves = [{userId: user.id as string | null, number:n, index, symbol:mySymbol}];
+      if (game.mode === "solo" && !winner(next) && !isDraw(next)) {
+        const cpuIndex = computerMove(next, oppSymbol);
+        if (cpuIndex >= 0) { next[cpuIndex]=oppSymbol; moves.push({userId:null,number:++n,index:cpuIndex,symbol:oppSymbol}); }
+        nextTurn=user.id;
       }
-      nextTurn = user.id;
-    }
-
-    await updateGameState(game.id, {
-      game_state: { ...(game.game_state || {}), board: next, moveNumber: n },
-      current_turn_user_id: nextTurn,
-    });
-    await refresh();
+      const {data,error} = await (supabase as any).from("games").update({
+        game_state:{...game.game_state,board:next,moveNumber:n},current_turn_user_id:nextTurn
+      }).eq("id",game.id).eq("status","active").eq("current_turn_user_id",user.id).eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+      if(error || !data) throw new Error(error?.message || "Board changed. Try again.");
+      setGame(data);
+      for(const m of moves) { try { await recordMove(game.id,m.userId,m.number,{index:m.index,symbol:m.symbol}); } catch { /* confirmed board remains authoritative */ } }
+      await refresh();
+    } catch(e:any) { toast({title:"Could not save move",description:e.message,variant:"destructive"}); await refresh(); }
+    finally {busyRef.current=false;setBusy(false);}
   };
 
   const advanceRound = async () => {
-    if (!game || !user || !roundFinished || seriesRound >= 3) return;
-    const nextWins = {
-      X: seriesWins.X + (w === "X" ? 1 : 0),
-      O: seriesWins.O + (w === "O" ? 1 : 0),
-    };
-    const nextRound = seriesRound + 1;
-    const starter: "X" | "O" = nextRound % 2 === 0 ? "O" : "X";
-    const nextTurn =
-      game.mode === "solo"
-        ? user.id
-        : starter === mySymbol
-          ? user.id
-          : (opponent?.user_id ?? user.id);
-    const nextState = {
-      ...(game.game_state || {}),
-      board: [...EMPTY_BOARD],
-      moveNumber,
-      seriesRound: nextRound,
-      seriesWins: nextWins,
-      seriesDraws: seriesDraws + (draw ? 1 : 0),
-    };
-    setGame({ ...game, game_state: nextState, current_turn_user_id: nextTurn });
-    await updateGameState(game.id, { game_state: nextState, current_turn_user_id: nextTurn });
-    await refresh();
+    if (!game || !user || !me || game.id !== id || game.status !== "active" || !roundFinished || seriesRound >= 3 || busyRef.current) return;
+    busyRef.current=true;setBusy(true);
+    try {
+      const nextRound=seriesRound+1;
+      const starter: "X" | "O" = nextRound % 2 === 0 ? "O" : "X";
+      const nextBoard:Board=[...EMPTY_BOARD];
+      let n=moveNumber+1; // also version the round transition itself
+      let opening=-1;
+      if(game.mode==="solo" && starter===oppSymbol) { opening=computerMove(nextBoard,oppSymbol); if(opening>=0) nextBoard[opening]=oppSymbol; }
+      const nextTurn=game.mode==="solo" ? user.id : starter===mySymbol ? user.id : opponent?.user_id ?? null;
+      const nextState={...game.game_state,board:nextBoard,moveNumber:n,seriesRound:nextRound,seriesWins:projectedWins,seriesDraws:seriesDraws+(draw?1:0),seriesFinalCounted:false};
+      const {data,error}=await (supabase as any).from("games").update({game_state:nextState,current_turn_user_id:nextTurn})
+        .eq("id",game.id).eq("status","active").eq("game_state->>moveNumber",String(moveNumber)).select("*").maybeSingle();
+      if(error||!data) throw new Error(error?.message || "Round already advanced.");
+      setGame(data);
+      if(opening>=0) {try{await recordMove(game.id,null,n,{index:opening,symbol:oppSymbol});}catch{/* board saved */}}
+      await refresh();
+    } catch(e:any){toast({title:"Could not start round",description:e.message,variant:"destructive"});await refresh();}
+    finally{busyRef.current=false;setBusy(false);}
   };
 
   const rematch = async () => {
@@ -243,7 +238,7 @@ export default function TicTacToePage() {
       <div className="mx-auto mb-3 flex max-w-[360px] items-center justify-center gap-2 text-[10px] font-black uppercase tracking-wider text-white/55">
         <span>Round {seriesRound}/3</span>
         <span>·</span>
-        <span>Series {seriesWins[mySymbol]}-{seriesWins[oppSymbol]}</span>
+        <span>Series {mySeriesWins}-{oppSeriesWins}</span>
       </div>
       <TicTacToeBoard board={board} line={line} disabled={!myTurn} onPlay={applyMove} invalid={invalid} />
       {roundFinished && !finished ? (
@@ -254,13 +249,13 @@ export default function TicTacToePage() {
           <p className="mt-1 text-[11px] text-white/55">
             Series score {projectedWins[mySymbol]}-{projectedWins[oppSymbol]}
           </p>
-          <button type="button" onClick={() => void advanceRound()} className="mt-3 rounded-full bg-primary px-5 py-2.5 text-xs font-black text-primary-foreground active:scale-95">
-            Start Round {seriesRound + 1}
+          <button type="button" disabled={busy || game.status !== "active" || !me} onClick={() => void advanceRound()} className="mt-3 rounded-full bg-primary px-5 py-2.5 text-xs font-black text-primary-foreground active:scale-95">
+            {busy ? "Saving…" : `Start Round ${seriesRound + 1}`}
           </button>
         </div>
       ) : (
         <p className="mt-3 text-center text-[11px] text-white/50">
-          {myTurn ? "Tap an empty square to place your mark." : "Waiting on the other player…"}
+          {busy ? "Saving move…" : myTurn ? "Tap an empty square to place your mark." : "Waiting on the other player…"}
         </p>
       )}
       <PendingChallengeGate
