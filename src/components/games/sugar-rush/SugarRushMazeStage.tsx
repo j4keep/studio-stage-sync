@@ -6,12 +6,14 @@ import {
   SugarRushMazeState,
   SugarRushScore,
   initialSugarRushMaze,
+  advanceSugarRushStage,
   cavityWorldPos,
   playerWorldPos,
   retryFromCheckpoint,
   scoreRun,
   step,
 } from "@/lib/sugar-rush-maze";
+import { SUGAR_STAGES } from "@/lib/sugar-rush-map";
 import { sugarRushSfx } from "@/lib/sugar-rush-sfx";
 import { Camera, drawCandyCity, makeCamera } from "./maze-render";
 import SugarRushActors from "./SugarRushActors";
@@ -55,6 +57,7 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
   const lastHudRef = useRef(0);
 
   const [paused, setPaused] = useState(false);
+  const [nextStage, setNextStage] = useState<number | null>(null);
   const [, setTick] = useState(0);
   const [downed, setDowned] = useState(false);
   const [checkpointFlash, setCheckpointFlash] = useState(0);
@@ -81,6 +84,7 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
     cavityAlertRef.current = 0;
     setCheckpointFlash(0); setRushFlash(0); setDangerFlash(0);
     setDowned(false);
+    setNextStage(null);
     setPaused(false);
     void sugarRushSfx.prime().then(() => sugarRushSfx.startMusic());
     return () => sugarRushSfx.stopMusic();
@@ -111,16 +115,18 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
       lastRef.current = now;
 
       const st = stRef.current;
-      if (!paused && !downed && !tutorial && st.status === "playing") {
+      if (rect.width <= 0 || rect.height <= 0) return;
+      if (!paused && !downed && !tutorial && nextStage === null && st.status === "playing") {
         const next = step(st, inputRef.current, dt);
         stRef.current = next;
         for (const ev of next.events) {
+          try {
           if (ev === "pickup") sugarRushSfx.treatPickup();
           else if (ev === "sugarStar") sugarRushSfx.sugarStarPickup();
           else if (ev === "powerUp") sugarRushSfx.powerUpPickup();
           else if (ev === "rushStart") {
-            sugarRushSfx.rushStart();
             setRushFlash((n) => n + 1);
+            sugarRushSfx.rushStart();
           }
           else if (ev === "rushEnd") sugarRushSfx.rushEnd();
           else if (ev === "tunnel") sugarRushSfx.tunnelWarp();
@@ -135,13 +141,19 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
             sugarRushSfx.cavityAlert();
             setDangerFlash((n) => n + 1);
           }
+          } catch (error) { console.warn("[Sugar Rush] audio effect skipped", error); }
         }
         if (next.status !== "playing" && !endedRef.current) {
           endedRef.current = true;
           if (next.status === "complete") {
-            sugarRushSfx.levelComplete();
-            sugarRushSfx.stopMusic();
-            endRef.current(buildOutcome(next, true, "exit"));
+            try { sugarRushSfx.levelComplete(); } catch { /* sound must not interrupt progression */ }
+            if (next.stage < SUGAR_STAGES.length) {
+              inputRef.current = { ...NO_INPUT };
+              setNextStage(next.stage + 1);
+            } else {
+              sugarRushSfx.stopMusic();
+              endRef.current(buildOutcome(next, true, "exit"));
+            }
           } else {
             setDowned(true);
           }
@@ -160,7 +172,7 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
       window.removeEventListener("resize", resize);
       window.removeEventListener("orientationchange", resize);
     };
-  }, [paused, downed, tutorial, runKey]);
+  }, [paused, downed, tutorial, runKey, nextStage]);
 
   useEffect(() => {
     const suspend = () => { if (document.hidden) { inputRef.current = { ...NO_INPUT }; setPaused(true); } };
@@ -220,12 +232,9 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
         </div>
       )}
 
-      {rushFlash > 0 && (
-        <div key={rushFlash} className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <div className="sr-rush-burst text-center">
-            <p className="text-4xl font-black uppercase tracking-tight text-yellow-100 drop-shadow-[0_4px_18px_rgba(255,84,200,.9)]">Sugar Rush!</p>
-            <p className="mt-1 text-[10px] font-black uppercase tracking-[0.24em] text-white/85">Fast • glowing • bonus score</p>
-          </div>
+      {st.rushActive && rushFlash > 0 && (
+        <div key={rushFlash} className="pointer-events-none absolute inset-x-0 top-[22%] z-30 flex justify-center">
+          <div className="rounded-full bg-[#37223b] px-4 py-2 text-center text-sm font-black text-yellow-100">Sugar Rush! · {Math.ceil(st.rushTimeLeft)}s</div>
         </div>
       )}
 
@@ -238,11 +247,12 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
         </p>
       )}
 
-      {!paused && !downed && !tutorial && <SugarRushControls input={inputRef} />}
+      {!paused && !downed && !tutorial && nextStage === null && st.status === "playing" && <SugarRushControls input={inputRef} />}
 
       <SugarRushTutorial open={tutorial} onClose={closeTutorial} />
 
-      {paused && !tutorial && (
+      {nextStage !== null && <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[#160a28]/95 px-6 text-center text-white"><p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Stage {nextStage-1} complete</p><h2 className="text-2xl font-black">{SUGAR_STAGES[nextStage-1]}</h2><p className="text-sm text-white/70">Score {st.score.toLocaleString()} · {st.hearts} hearts</p><button type="button" className="rounded-full bg-primary px-6 py-3 font-bold text-primary-foreground" onClick={()=>{stRef.current=advanceSugarRushStage(stRef.current);camRef.current=undefined;inputRef.current={...NO_INPUT};endedRef.current=false;setRushFlash(0);setDangerFlash(0);setCheckpointFlash(0);setPaused(false);setNextStage(null);}}>Continue to stage {nextStage}</button></div>}
+      {paused && !tutorial && nextStage === null && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-black/80 px-6 text-center backdrop-blur-sm">
           <p className="text-2xl font-black uppercase tracking-widest text-white">Paused</p>
           <p className="max-w-[300px] text-xs text-white/60">
@@ -275,6 +285,7 @@ function buildOutcome(st: SugarRushMazeState, completed: boolean, reason: SugarR
     completed,
     reason,
     lines: [
+      { label: "Stage reached", value: st.stage },
       { label: "Treats collected", value: score.treatsCollected },
       { label: "Sugar Rush activations", value: score.rushActivations },
       { label: "Hearts remaining", value: score.heartsRemaining },
