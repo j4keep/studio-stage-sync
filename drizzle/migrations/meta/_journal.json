@@ -43,6 +43,13 @@
       "when": 1796491825291,
       "tag": "0005_membership_security_lockdown",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796497146770,
+      "tag": "0006_ai_quota_foundation",
+      "breakpoints": true
     }
   ]
 }

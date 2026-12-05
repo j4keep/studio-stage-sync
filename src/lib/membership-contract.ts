@@ -20,7 +20,7 @@ export type BenefitId = typeof BENEFITS[number]["id"];
 const rank: Record<MembershipTier, number> = { free: 0, plus: 1, pro: 2 };
 export function hasPlannedBenefit(tier: MembershipTier, id: BenefitId): boolean {
   const benefit = BENEFITS.find(b => b.id === id);
-  return !!benefit && Object.hasOwn(rank, tier) && rank[tier] >= rank[benefit.tier];
+  return !!benefit && Object.prototype.hasOwnProperty.call(rank, tier) && rank[tier] >= rank[benefit.tier];
 }
 export type VerifiedSubscription = { plan_type: unknown; status: unknown; payment_status: unknown; start_date: unknown; end_date: unknown };
 /** Preview contract only. Input must come from a trusted server, never local storage or request body. */

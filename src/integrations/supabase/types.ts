@@ -179,6 +179,28 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_quota_limits: {
+        Row: {
+          feature: string
+          max_requests: number
+          tier: string
+          window_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          feature: string
+          max_requests: number
+          tier: string
+          window_kind: string
+        }
+        Update: {
+          feature?: string
+          max_requests?: number
+          tier?: string
+          window_kind?: string
+        }
+        Relationships: []
+      }
       ai_usage_events: {
         Row: {
           created_at: string
@@ -6240,6 +6262,25 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      ai_quota_subscription_tier: {
+        Args: {
+          p_at: string
+          p_end: string
+          p_payment_status: string
+          p_plan_type: string
+          p_start: string
+          p_status: string
+        }
+        Returns: string
+      }
+      ai_quota_user_tier: {
+        Args: { p_at: string; p_user_id: string }
+        Returns: string
+      }
+      ai_quota_window: {
+        Args: { p_at: string; p_window_kind: string }
+        Returns: Record<string, unknown>
+      }
       apply_moderation_action: {
         Args: {
           p_action_type: string
@@ -6529,6 +6570,10 @@ export type Database = {
       request_or_confirm_battle_cancel: {
         Args: { p_battle_id: string }
         Returns: string
+      }
+      reserve_ai_quota: {
+        Args: { p_feature: string; p_user_id: string }
+        Returns: Json
       }
       submit_deal_for_review: {
         Args: { p_deal_id: string }
