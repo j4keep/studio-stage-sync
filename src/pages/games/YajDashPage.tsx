@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Gauge, Play, RotateCcw, Share2, Sparkles } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { bumpStats, getMyStats } from "@/lib/games";
+import GameIntro from "@/components/games/GameIntro";
 import { toast } from "@/hooks/use-toast";
 import { yajDashSfx } from "@/lib/yaj-dash-sfx";
 
@@ -93,6 +94,7 @@ export default function YajDashPage() {
   const [running, setRunning] = useState(false);
   const [over, setOver] = useState(false);
   const [best, setBest] = useState(0);
+  const [welcomeMuted, setWelcomeMuted] = useState(yajDashSfx.muted);
   const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState<"star" | "hit" | null>(null);
   const [dragOffset, setDragOffset] = useState(0);
@@ -500,7 +502,8 @@ export default function YajDashPage() {
 
 
 
-        {!running && (
+        {!running && !over && <GameIntro open title="YAJ Dash" subtitle="Swipe to dodge obstacles and collect energy stars" soloOnly me={{name:"You"}} them={{name:"Solo",isComputer:true}} onStart={start} onBack={()=>navigate("/games")} muted={welcomeMuted} onToggleMute={()=>{const next=!welcomeMuted;setWelcomeMuted(next);yajDashSfx.setMuted(next);}} stats={{played:0,wins:0,losses:0,bestStreak:0,highScore:best}} extraContent={<p className="text-center text-xs font-bold text-slate-300">Personal best · {best.toLocaleString()}</p>} />}
+        {!running && over && (
           <div className="absolute inset-0 z-[60] flex items-center justify-center bg-[#050912]/76 px-6 backdrop-blur-[7px]">
             <div className="w-full max-w-sm rounded-[30px] border border-white/12 bg-[linear-gradient(180deg,rgba(15,23,42,.97),rgba(5,10,20,.97))] p-6 text-center shadow-2xl">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[linear-gradient(145deg,#22d3ee,#2563eb)] shadow-[0_12px_34px_rgba(37,99,235,.38)]">
