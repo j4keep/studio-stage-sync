@@ -1,7 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export type GameType = "tic_tac_toe" | "connect_four" | "dominoes" | "checkers" | "trivia" | "yaj_dash" | "pool" | "boxing" | "battleship" | "driving" | "poker" | "pop_shot" | "knock_hockey" | "bingo" | "word_link" | "mini_golf" | "snake_royale" | "obby" | "city_run" | "treasure_rush" | "tower_escape" | "survival_island" | "neighborhood" | "sugar_rush";
-const AVAILABLE_GAMES = new Set<GameType>(["pool","knock_hockey","sugar_rush","bingo","connect_four","trivia","yaj_dash","tic_tac_toe"]);
+export const ACTIVE_GAME_TYPES = ["pool","knock_hockey","sugar_rush","bingo","connect_four","trivia","yaj_dash","tic_tac_toe"] as const;
+const AVAILABLE_GAMES = new Set<GameType>(ACTIVE_GAME_TYPES);
 export const isGameAvailable = (type: GameType) => AVAILABLE_GAMES.has(type);
 
 export type GameMode = "solo" | "multiplayer";
@@ -301,7 +302,8 @@ export async function bumpStats(
 }
 
 export async function leaderboard(gameType?: GameType, limit = 20) {
-  let q = db.from("game_stats").select("*").order("xp", { ascending: false }).limit(limit);
+  if (gameType && !isGameAvailable(gameType)) return [];
+  let q = db.from("game_stats").select("*").in("game_type", [...ACTIVE_GAME_TYPES]).order("xp", { ascending: false }).limit(limit);
   if (gameType) q = q.eq("game_type", gameType);
   const { data } = await q;
   return (data as GameStatsRow[]) || [];

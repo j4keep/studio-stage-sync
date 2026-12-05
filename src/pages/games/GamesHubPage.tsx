@@ -97,7 +97,7 @@ export default function GamesHubPage() {
       ]);
       setInvites(inv.filter(i => isGameAvailable(i.game_type)));
       setMyGames(games.filter(g => isGameAvailable(g.game_type)));
-      setStats(st);
+      setStats(st.filter(s => isGameAvailable(s.game_type)));
       setBoard(lb);
 
       const ids = Array.from(new Set([...inv.map((i) => i.from_user_id), ...lb.map((r) => r.user_id)]));
