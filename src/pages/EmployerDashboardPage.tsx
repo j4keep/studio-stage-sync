@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Briefcase, Users, TrendingUp, Building2, BadgeCheck, ShieldCheck, ChevronDown, ChevronUp, Upload, Pencil, FileText, Video, Plus, Star, StickyNote } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -41,6 +41,8 @@ export default function EmployerDashboardPage() {
   const [editJob, setEditJob] = useState<EditableJob | null>(null);
   const [showEditSheet, setShowEditSheet] = useState(false);
   const [showCreateSheet, setShowCreateSheet] = useState(false);
+  const mutationLock = useRef(false);
+  const [savingApplication, setSavingApplication] = useState(false);
   const [interviewApp, setInterviewApp] = useState<any | null>(null);
   // Pro applicant organizer: private shortlist and notes. null = unknown, false = not on Pro.
   const [organizerOn, setOrganizerOn] = useState<boolean | null>(null);
@@ -173,39 +175,48 @@ export default function EmployerDashboardPage() {
     await loadApps(jobId);
   };
 
-  const updateAppStatus = async (appId: string, status: string) => {
-    if (status === "interview") {
-      const app = apps.find((a) => a.id === appId);
-      if (app) setInterviewApp(app);
-      return;
-    }
-    const { error } = await supabase.from("job_applications").update({ status }).eq("id", appId);
-    if (error) return toast.error(error.message);
-    setApps((prev) => prev.map((a) => a.id === appId ? { ...a, status } : a));
-    const notified = await notifyJobApplicant(appId);
-    toast.success(notified.ok ? "Status updated — applicant notified" : "Status updated");
-    if (!notified.ok && notified.error && !/could not find|does not exist|404/i.test(notified.error)) {
-      console.warn("Applicant notify failed:", notified.error);
+  const persistApplication = async (appId: string, status: string, invite: unknown = null) => {
+    if (mutationLock.current) return false;
+    mutationLock.current = true;
+    setSavingApplication(true);
+    try {
+      const { data, error } = await (supabase as any).rpc("yaj_employer_update_application", {
+        p_id: appId, p_status: status, p_invite: invite,
+      });
+      if (error) throw error;
+      if (data?.id !== appId || data?.status !== status) throw new Error("Application update not confirmed");
+      setApps(prev => prev.map(a => a.id !== appId ? a : {
+        ...a, status, ...(status === "interview" ? {
+          applicant_accepted: false,
+          references_json: { ...(a.references_json || {}), yaj_interview: data.invite },
+        } : {}),
+      }));
+      let notified = false;
+      try { notified = (await notifyJobApplicant(appId)).ok; } catch { /* Saved even if notification failed. */ }
+      toast.success(notified ? "Application updated — applicant notified" : "Application saved — notification not confirmed");
+      return true;
+    } catch (err) {
+      toast.error(err && typeof err === "object" && "message" in err ? String(err.message) : "Could not update application");
+      return false;
+    } finally {
+      mutationLock.current = false;
+      setSavingApplication(false);
     }
   };
 
-  const saveInterviewInvite = async (payload: {
-    status: "interview";
-    applicant_accepted: boolean;
-    references_json: Record<string, unknown>;
-  }) => {
+  const updateAppStatus = async (appId: string, status: string) => {
+    if (mutationLock.current) return;
+    if (status === "interview") {
+      const app = apps.find(a => a.id === appId);
+      if (app) setInterviewApp(app);
+      return;
+    }
+    await persistApplication(appId, status);
+  };
+
+  const saveInterviewInvite = async (payload: { references_json: Record<string, unknown> }) => {
     if (!interviewApp) return;
-    const { error } = await supabase.from("job_applications").update(payload as any).eq("id", interviewApp.id);
-    if (error) return toast.error(error.message);
-    setApps((prev) => prev.map((a) => a.id === interviewApp.id ? { ...a, ...payload } : a));
-    const appId = interviewApp.id;
-    setInterviewApp(null);
-    const notified = await notifyJobApplicant(appId);
-    toast.success(
-      notified.ok
-        ? "Interview invite sent — applicant can accept in My Jobs"
-        : "Interview saved — notification may be delayed until DB sync",
-    );
+    if (await persistApplication(interviewApp.id, "interview", payload.references_json.yaj_interview)) setInterviewApp(null);
   };
 
   const toggleJobStatus = async (job: JobStat) => {
@@ -434,11 +445,12 @@ export default function EmployerDashboardPage() {
                               />
 
                               <select
+                                disabled={savingApplication || normalizeAppStatus(a.status) === "withdrawn"}
                                 value={normalizeAppStatus(a.status)}
                                 onChange={(e) => updateAppStatus(a.id, e.target.value)}
                                 className="h-8 rounded-full bg-muted border border-border px-2 text-[11px] font-semibold outline-none"
                               >
-                                {Object.entries(APPLICATION_STATUS).map(([k, v]) => (
+                                {Object.entries(APPLICATION_STATUS).filter(([k]) => k !== "withdrawn" || a.status === "withdrawn").map(([k, v]) => (
                                   <option key={k} value={k}>{v}</option>
                                 ))}
                               </select>
@@ -602,11 +614,10 @@ export default function EmployerDashboardPage() {
         applicantName={interviewApp?.full_name ?? interviewApp?.applicant?.display_name ?? "Applicant"}
         applicationId={interviewApp?.id ?? ""}
         existingRefs={interviewApp?.references_json}
-        onClose={() => setInterviewApp(null)}
+        onClose={() => { if (!mutationLock.current) setInterviewApp(null); }}
+        saving={savingApplication}
         onScheduled={(payload) => {
           void saveInterviewInvite({
-            status: payload.status,
-            applicant_accepted: payload.applicant_accepted,
             references_json: payload.references_json,
           });
         }}

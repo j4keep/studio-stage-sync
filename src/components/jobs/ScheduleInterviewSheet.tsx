@@ -11,6 +11,7 @@ import {
 
 type Props = {
   open: boolean;
+  saving?: boolean;
   applicantName: string;
   applicationId: string;
   existingRefs?: unknown;
@@ -25,6 +26,7 @@ type Props = {
 
 export default function ScheduleInterviewSheet({
   open,
+  saving = false,
   applicantName,
   applicationId,
   existingRefs,
@@ -51,6 +53,7 @@ export default function ScheduleInterviewSheet({
   if (!open) return null;
 
   const submit = () => {
+    if (saving) return;
     const at = fromLocalInputValue(atLocal);
     const deadline = fromLocalInputValue(deadlineLocal);
     if (Number.isNaN(at.getTime()) || Number.isNaN(deadline.getTime())) return;
@@ -160,10 +163,11 @@ export default function ScheduleInterviewSheet({
 
         <button
           type="button"
+          disabled={saving}
           onClick={submit}
           className="w-full h-12 rounded-full bg-primary text-primary-foreground font-bold text-sm"
         >
-          Send interview invite
+          {saving ? "Saving…" : "Send interview invite"}
         </button>
       </div>
     </div>

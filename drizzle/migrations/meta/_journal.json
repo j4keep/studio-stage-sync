@@ -92,6 +92,13 @@
       "when": 1796503797166,
       "tag": "0012_pro_seller_employer_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796503797167,
+      "tag": "0013_employer_application_updates",
+      "breakpoints": true
     }
   ]
 }
