@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { BENEFITS } from "@/lib/membership-contract";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Check, Crown, Users, Zap } from "lucide-react";
 
 const plans = [
-  { name: "Free", monthly: 0, annual: 0, icon: Users, description: "Connect, discover and explore.", features: ["Social feed, My Circle and messaging", "Standard games and radio listening", "Basic Marketplace, Local Help and Opportunities", "Limited AI and standard storage", "Safety and parental controls"] },
-  { name: "Plus", monthly: 999, annual: 9999, icon: Zap, description: "More room to create and explore.", features: ["Everything in Free", "Expanded AI chat, voice and document analysis", "More image generation and storage", "Advanced AI tax and job estimator tools", "Radio station creation and extended live broadcasting", "Premium games and ad-free browsing"] },
-  { name: "Pro", monthly: 2499, annual: 24999, icon: Crown, description: "Tools for businesses and creators.", features: ["Everything in Plus", "Higher AI and storage allowances", "Business and creator analytics", "Enhanced storefront and employer tools", "Advanced deals and professional estimator tools"] },
+  { name: "Free", monthly: 0, annual: 0, icon: Users, description: "Connect, discover and explore.", features: BENEFITS.filter(b=>b.tier==="free").map(b=>b.label) },
+  { name: "Plus", monthly: 999, annual: 9999, icon: Zap, description: "More room to create and explore.", features: ["Everything in Free", ...BENEFITS.filter(b=>b.tier==="plus").map(b=>b.label)] },
+  { name: "Pro", monthly: 2499, annual: 24999, icon: Crown, description: "Tools for businesses and creators.", features: ["Everything in Plus", ...BENEFITS.filter(b=>b.tier==="pro").map(b=>b.label)] },
 ] as const;
 const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents === 0 ? 0 : 2 }).format(cents / 100);
 
