@@ -50,6 +50,9 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
   const lastRef = useRef<number>(0);
   const endedRef = useRef(false);
   const cavityAlertRef = useRef(0);
+  const endRef = useRef(onEnd);
+  endRef.current = onEnd;
+  const lastHudRef = useRef(0);
 
   const [paused, setPaused] = useState(false);
   const [, setTick] = useState(0);
@@ -74,6 +77,9 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
     stRef.current = initialSugarRushMaze();
     camRef.current = undefined;
     endedRef.current = false;
+    inputRef.current = { ...NO_INPUT };
+    cavityAlertRef.current = 0;
+    setCheckpointFlash(0); setRushFlash(0); setDangerFlash(0);
     setDowned(false);
     setPaused(false);
     void sugarRushSfx.prime().then(() => sugarRushSfx.startMusic());
@@ -135,7 +141,7 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
           if (next.status === "complete") {
             sugarRushSfx.levelComplete();
             sugarRushSfx.stopMusic();
-            onEnd(buildOutcome(next, true, "exit"));
+            endRef.current(buildOutcome(next, true, "exit"));
           } else {
             setDowned(true);
           }
@@ -144,7 +150,7 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
 
       camRef.current = makeCamera(playerWorldPos(stRef.current), stRef.current.map, rect.width, rect.height, camRef.current);
       drawCandyCity(g, stRef.current, camRef.current, rect.width, rect.height);
-      setTick((t) => (t + 1) % 1_000_000);
+      if (now - lastHudRef.current >= 50) { lastHudRef.current = now; setTick((t) => (t + 1) % 1_000_000); }
     };
     rafRef.current = requestAnimationFrame(loop);
 
@@ -154,7 +160,13 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
       window.removeEventListener("resize", resize);
       window.removeEventListener("orientationchange", resize);
     };
-  }, [paused, downed, tutorial, runKey, onEnd]);
+  }, [paused, downed, tutorial, runKey]);
+
+  useEffect(() => {
+    const suspend = () => { if (document.hidden) { inputRef.current = { ...NO_INPUT }; setPaused(true); } };
+    document.addEventListener("visibilitychange", suspend);
+    return () => document.removeEventListener("visibilitychange", suspend);
+  }, []);
 
   const st = stRef.current;
   const pp = playerWorldPos(st);
@@ -163,6 +175,7 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
   const dangerStrength = st.rushActive ? 0 : Math.max(0, Math.min(1, 1 - cavityDistance / (st.map.cellSize * 4.2)));
 
   const retry = () => {
+    inputRef.current = { ...NO_INPUT };
     stRef.current = retryFromCheckpoint(stRef.current);
     endedRef.current = false;
     setDowned(false);
@@ -172,7 +185,7 @@ export default function SugarRushMazeStage({ runKey, best, muted, onToggleMute, 
     const failed = stRef.current;
     setDowned(false);
     sugarRushSfx.stopMusic();
-    onEnd(buildOutcome(failed, false, "hearts"));
+    endRef.current(buildOutcome(failed, false, "hearts"));
   };
 
   const closeTutorial = () => {
