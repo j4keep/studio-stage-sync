@@ -241,6 +241,8 @@ export async function getMyMembership(circleId: string, userId: string): Promise
 
 /** Joins immediately if the circle doesn't require approval, otherwise files a pending request. */
 export async function requestToJoin(circleId: string, userId: string, requiresApproval: boolean): Promise<CircleMember> {
+  const existing = await getMyMembership(circleId,userId);
+  if(existing)return existing;
   const { data, error } = await sb
     .from("circle_members")
     .upsert(
@@ -251,11 +253,12 @@ export async function requestToJoin(circleId: string, userId: string, requiresAp
         status: requiresApproval ? "pending" : "approved",
         approved_at: requiresApproval ? null : new Date().toISOString(),
       },
-      { onConflict: "circle_id,user_id" },
+      { onConflict: "circle_id,user_id", ignoreDuplicates:true },
     )
     .select("*")
-    .single();
+    .maybeSingle();
   if (error) throw error;
+  if(!data){const current=await getMyMembership(circleId,userId);if(current)return current;throw new Error("Membership could not be confirmed. Please retry.");}
   if (requiresApproval) {
     // Best-effort — the requester's own join succeeded either way, notifying the owner
     // just makes them aware faster. Goes through a SECURITY DEFINER RPC since a plain
@@ -274,7 +277,7 @@ export async function requestToJoin(circleId: string, userId: string, requiresAp
 }
 
 export async function leaveCircle(circleId: string, userId: string): Promise<void> {
-  const { error } = await sb.from("circle_members").delete().eq("circle_id", circleId).eq("user_id", userId);
+  const { error } = await sb.from("circle_members").delete().eq("circle_id", circleId).eq("user_id", userId).neq("role","owner");
   if (error) throw error;
 }
 
@@ -301,11 +304,12 @@ export async function countPendingMembers(circleId: string): Promise<number> {
 }
 
 export async function approveMember(memberId: string, approvedBy: string): Promise<void> {
-  const { error } = await sb
+  const { data,error } = await sb
     .from("circle_members")
     .update({ status: "approved", approved_at: new Date().toISOString(), approved_by: approvedBy })
-    .eq("id", memberId);
+    .eq("id", memberId).eq("status","pending").select("id").maybeSingle();
   if (error) throw error;
+  if(!data)throw new Error("Request is no longer pending or cannot be approved. Refresh and try again.");
   void (async () => {
     try {
       await sb.rpc("notify_circle_join_approved", { p_member_id: memberId });
@@ -316,17 +320,17 @@ export async function approveMember(memberId: string, approvedBy: string): Promi
 }
 
 export async function denyMember(memberId: string): Promise<void> {
-  const { error } = await sb.from("circle_members").delete().eq("id", memberId);
+  const { error } = await sb.from("circle_members").delete().eq("id", memberId).eq("status","pending");
   if (error) throw error;
 }
 
 export async function removeMember(memberId: string): Promise<void> {
-  const { error } = await sb.from("circle_members").delete().eq("id", memberId);
+  const { error } = await sb.from("circle_members").delete().eq("id", memberId).neq("role","owner");
   if (error) throw error;
 }
 
 export async function setMemberRole(memberId: string, role: MemberRole): Promise<void> {
-  const { error } = await sb.from("circle_members").update({ role }).eq("id", memberId);
+  const { error } = await sb.from("circle_members").update({ role }).eq("id", memberId).neq("role","owner").eq("status","approved");
   if (error) throw error;
 }
 
