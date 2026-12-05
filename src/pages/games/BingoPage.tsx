@@ -253,6 +253,8 @@ export default function BingoPage() {
         />
 
         <GameIntro
+          muted={muted}
+          onToggleMute={toggleMute}
           open={!seated && !finished}
           title="Bingo"
           subtitle={game.mode === "solo" ? "Race to a line — solo vs Computer" : `Race to a line — you vs ${opponentName}`}
