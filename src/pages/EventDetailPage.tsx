@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import TranslatedText from "@/components/TranslatedText";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarClock, MapPin, Pencil, Share2, Trash2, Users } from "lucide-react";
@@ -21,6 +21,8 @@ type EventRow = {
   starts_at: string | null;
   ends_at: string | null;
   capacity: number | null;
+  status: string;
+  expires_at: string | null;
 };
 
 function formatWhen(iso: string | null) {
@@ -47,7 +49,7 @@ function toLocalInput(iso: string | null) {
 export default function EventDetailPage() {
   const { id } = useParams();
   const nav = useNavigate();
-  const [params] = useSearchParams();
+  const [params,setParams] = useSearchParams();
   const { user } = useAuth();
   const [row, setRow] = useState<EventRow | null>(null);
   const [isGoing, setIsGoing] = useState(false);
@@ -55,6 +57,9 @@ export default function EventDetailPage() {
   const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const actionLock=useRef(false);
+  const [loaded,setLoaded]=useState(false);
+  const [loadError,setLoadError]=useState(false);
 
   const [eTitle, setETitle] = useState("");
   const [eDesc, setEDesc] = useState("");
@@ -66,11 +71,14 @@ export default function EventDetailPage() {
 
   const load = useCallback(async () => {
     if (!id) return;
-    const { data } = await (supabase as any)
+    setLoadError(false);
+    const { data,error } = await (supabase as any)
       .from("event_listings")
       .select("*")
       .eq("id", id)
       .maybeSingle();
+    setLoaded(true);
+    if(error){setLoadError(true);setRow(null);return;}
     const ev = (data as EventRow) || null;
     setRow(ev);
     if (user && ev) {
@@ -102,14 +110,19 @@ export default function EventDetailPage() {
   useEffect(() => {
     if (row && user?.id === row.user_id && params.get("edit") === "1" && !editing) {
       startEdit(row);
+      const next=new URLSearchParams(params);next.delete("edit");setParams(next,{replace:true});
     }
-  }, [row, user, params, editing, startEdit]);
+  }, [row, user, params, editing, startEdit,setParams]);
 
   const toggleGoing = async () => {
     if (!user || !row) {
       toast.error("Sign in to RSVP");
       return;
     }
+    if(actionLock.current)return;
+    if(!isGoing && (row.status!=="active" || (row.expires_at || row.ends_at || row.starts_at) && Date.parse((row.expires_at || row.ends_at || row.starts_at)!)<=Date.now()))return toast.error("This event is no longer accepting RSVPs");
+    actionLock.current=true;
+    try {
     if (isGoing) {
       setIsGoing(false);
       const { error } = await (supabase as any)
@@ -133,21 +146,26 @@ export default function EventDetailPage() {
         toast.success("You're going — only the host sees this");
       }
     }
+    }catch{setIsGoing(isGoing);toast.error("Could not update RSVP");}finally{actionLock.current=false;}
   };
 
   const saveEdit = async () => {
-    if (!row) return;
+    if (!row || !user || row.user_id!==user.id || actionLock.current) return;
     if (!eTitle.trim()) {
       toast.error("Add an event title");
       return;
     }
+    const dollars = Number(ePrice);
+    const cap = Number(eCapacity);
+    if(ePrice.trim() && (!Number.isFinite(dollars)||dollars<0))return toast.error("Enter a valid price");
+    if(eCapacity.trim() && (!Number.isSafeInteger(cap)||cap<1))return toast.error("Enter a positive whole-number capacity");
+    if(eEnds && (!eStarts || Date.parse(eEnds)<=Date.parse(eStarts)))return toast.error("End time must be after start time");
+    actionLock.current=true;
     setSaving(true);
     try {
-      const dollars = Number.parseFloat(ePrice);
-      const cap = Number.parseInt(eCapacity, 10);
       const startIso = eStarts ? new Date(eStarts).toISOString() : null;
       const endIso = eEnds ? new Date(eEnds).toISOString() : null;
-      const { error } = await (supabase as any)
+      const { data,error } = await (supabase as any)
         .from("event_listings")
         .update({
           title: eTitle.trim(),
@@ -156,40 +174,45 @@ export default function EventDetailPage() {
           map_url: eAddress.trim()
             ? `https://maps.google.com/?q=${encodeURIComponent(eAddress.trim())}`
             : null,
-          price_cents: Number.isFinite(dollars) ? Math.round(dollars * 100) : null,
+          price_cents: ePrice.trim() ? Math.round(dollars * 100) : null,
           starts_at: startIso,
           ends_at: endIso,
           expires_at: endIso || startIso,
-          capacity: Number.isFinite(cap) ? cap : null,
+          capacity: eCapacity.trim() ? cap : null,
         })
-        .eq("id", row.id);
+        .eq("id", row.id).eq("user_id",user.id).select("id").maybeSingle();
       if (error) throw error;
+      if(!data)throw new Error("Event update could not be confirmed");
       toast.success("Event updated");
       setEditing(false);
       void load();
     } catch (e: any) {
       toast.error(e?.message || "Could not update event");
     } finally {
+      actionLock.current=false;
       setSaving(false);
     }
   };
 
   const deleteEvent = async () => {
-    if (!row) return;
+    if (!row || !user || row.user_id!==user.id || actionLock.current) return;
     if (!window.confirm("Delete this event? This can't be undone.")) return;
-    const { error } = await (supabase as any).from("event_listings").delete().eq("id", row.id);
-    if (error) {
+    actionLock.current=true;
+    try {
+    const { data,error } = await (supabase as any).from("event_listings").delete().eq("id", row.id).eq("user_id",user.id).select("id").maybeSingle();
+    if (error || !data) {
       toast.error("Could not delete event");
       return;
     }
     toast.success("Event deleted");
     nav("/events");
+    }catch{toast.error("Could not delete event");}finally{actionLock.current=false;}
   };
 
   if (!row) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        Loading event…
+        {!loaded ? "Loading event…" : <div className="text-center space-y-3"><p>{loadError?"Could not load event.":"This event is no longer available."}</p><button onClick={()=>loadError?void load():nav("/events")} className="rounded-full bg-primary px-4 py-2 text-primary-foreground">{loadError?"Try again":"Back to Events"}</button></div>}
       </div>
     );
   }
