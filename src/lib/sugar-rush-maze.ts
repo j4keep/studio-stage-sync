@@ -238,14 +238,15 @@ function tick(st: SugarRushMazeState, input: SugarRushInput, dt: number) {
     movePlayer(st, dt, PLAYER_SPEED * speedMul);
   }
 
+  if (st.status !== "playing") return;
   if (activeKind(st, "magnet")) applyMagnet(st);
 
   tickRush(st, dt);
   tickCavity(st, dt);
   checkCartCollision(st);
-  checkCavityCollision(st);
+  if (st.status === "playing") checkCavityCollision(st);
 
-  finishCheck(st);
+  if (st.status === "playing") finishCheck(st);
 }
 
 function activeKind(st: SugarRushMazeState, kind: PowerupKind) {
@@ -296,6 +297,11 @@ function movePlayer(st: SugarRushMazeState, dt: number, speed: number) {
     }
   }
 
+  // Reverse immediately along the current legal corridor rather than waiting for the next junction.
+  if (mover.heading && st.queuedHeading === OPPOSITE[mover.heading]) {
+    const from = mover.from; mover.from = mover.to; mover.to = from;
+    mover.edgeT = 1 - mover.edgeT; mover.heading = st.queuedHeading;
+  }
   mover.edgeT += (speed * dt) / st.map.cellSize;
   if (mover.edgeT >= 1) {
     mover.edgeT = 1;
@@ -303,6 +309,10 @@ function movePlayer(st: SugarRushMazeState, dt: number, speed: number) {
     mover.from = arrived;
 
     onArrive(st, arrived);
+    if (st.exitUnlocked && cellsEqual(arrived, st.map.exit)) {
+      mover.to = arrived; mover.edgeT = 0; mover.heading = null;
+      st.status = "complete"; st.events.push("exitReached"); return;
+    }
     if (st.status !== "playing") return;
 
     const tunnel = findTunnel(st.map, arrived);
@@ -615,7 +625,7 @@ function damage(st: SugarRushMazeState) {
     st.events.push("shieldBlock");
     return;
   }
-  st.hearts -= 1;
+  st.hearts = Math.max(0, st.hearts - 1);
   st.events.push("hit");
   if (st.hearts <= 0) {
     st.status = "failed";
@@ -629,6 +639,7 @@ function respawnPlayer(st: SugarRushMazeState) {
   st.queuedHeading = null;
   st.invuln = HIT_INVULN;
   st.stunned = 0.5;
+  st.reversedControls = 0;
 }
 
 function finishCheck(st: SugarRushMazeState) {
@@ -642,7 +653,7 @@ function finishCheck(st: SugarRushMazeState) {
 /** Retry from the last checkpoint with a fresh heart bar — used after a "failed" run if
  *  the page offers a checkpoint retry instead of ending immediately. */
 export function retryFromCheckpoint(st: SugarRushMazeState): SugarRushMazeState {
-  const next: SugarRushMazeState = { ...st, status: "playing", hearts: MAX_HEARTS, events: [] };
+  const next: SugarRushMazeState = { ...st, status: "playing", hearts: MAX_HEARTS, events: [], cavity: { ...st.cavity, ...makeMover(st.map.cavitySpawn), mode: "patrol", stunTimer: 0, recoverTimer: 0, searchTimer: 0, lastKnownPlayerCell: null } };
   respawnPlayer(next);
   return next;
 }
