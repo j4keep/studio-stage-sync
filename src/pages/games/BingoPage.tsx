@@ -19,7 +19,7 @@ import { bumpStats, createMultiplayerGame, createSoloGame, endGame, recordMove, 
 import { gameRoute } from "@/lib/game-routes";
 
 const HOW_TO_PLAY = [
-  "Numbers get called out automatically — any that match your card are marked for you, no need to tap them.",
+  "Tap matching numbers on your card after they are called. The center is free.",
   "The moment you complete a row, column, or diagonal, the glowing BINGO button lights up — tap it fast to claim the round.",
   "The fewer numbers called before you claim, the more points you score. Claim before the final grace period ends.",
   "3 rounds each, alternating with your opponent — highest total score wins.",
@@ -45,6 +45,7 @@ export default function BingoPage() {
   const mySeat: Seat = ((me?.seat ?? 1) === 1 ? 0 : 1) as Seat;
   const oppSeat: Seat = mySeat === 0 ? 1 : 0;
   const finished = run.phase === "over";
+  const race = game?.mode === "solo" && (moveNumber === 0 || game.game_state?.bingoMode === "race");
   const myTurn = !!me && game?.status === "active" && !finished && run.possession === mySeat && (game.mode === "solo" || game.current_turn_user_id === user?.id);
   const computersTurn = !!me && game?.mode === "solo" && game.status === "active" && !finished && run.possession === oppSeat;
 
@@ -109,6 +110,33 @@ export default function BingoPage() {
     } catch {
       submitted.current = null;
       toast({ title: "Could not save round", description: "Returning to the latest saved game.", variant: "destructive" });
+      setSeated(false);
+      await refresh().catch(() => {});
+    } finally { setSaving(false); }
+  };
+
+  const finishRace = async (winner: "player" | "computer" | "draw") => {
+    if (!game || !user || !me || !race || finished || game.status !== "active") return;
+    const key = game.id + ":race";
+    if (submitted.current === key) return;
+    submitted.current = key;
+    setSaving(true);
+    const scores: [number, number] = [0, 0];
+    const winnerSeat = winner === "draw" ? null : winner === "player" ? mySeat : oppSeat;
+    if (winnerSeat !== null) scores[winnerSeat] = 1;
+    const next: BingoState = { ...run, scores, bingos: [...scores], phase: "over", winnerSeat, roundNumber: 1 };
+    try {
+      const { data, error } = await (supabase as any).from("games").update({
+        game_state: { ...game.game_state, bingoMode: "race", bingo: next, moveNumber: moveNumber + 1 },
+        current_turn_user_id: user.id,
+      }).eq("id", game.id).eq("status", "active").eq("current_turn_user_id", user.id)
+        .eq("game_state->>moveNumber", String(moveNumber)).select("*").maybeSingle();
+      if (error || !data) throw new Error(error?.message || "Match changed.");
+      setGame(data);
+      await refresh();
+    } catch {
+      submitted.current = null;
+      toast({ title: "Could not save Bingo result", description: "Reconnect to try again.", variant: "destructive" });
       setSeated(false);
       await refresh().catch(() => {});
     } finally { setSaving(false); }
@@ -210,25 +238,27 @@ export default function BingoPage() {
   return (
     <div className="fixed inset-0 z-[100] overflow-hidden bg-black">
       <div className="relative h-full w-full">
-        {seated && !finished && !saving && (myTurn || computersTurn) && (
+        {seated && !finished && !saving && (race ? !!me && game.status === "active" : myTurn || computersTurn) && (
           <BingoBoard
             key={`${game.id}-${run.possession}-${run.roundNumber}`}
             active
-            auto={!myTurn}
-            roundLabel={roundLabel}
+            auto={!race && !myTurn}
+            race={race}
+            onRaceComplete={winner => void finishRace(winner)}
+            roundLabel={race ? "Live race · first valid Bingo wins" : roundLabel}
             myScore={run.scores[mySeat]}
             oppScore={run.scores[oppSeat]}
             muted={muted}
             onToggleMute={toggleMute}
             onBack={() => navigate("/games")}
             onQuit={quitGame}
-            howToPlay={HOW_TO_PLAY}
+            howToPlay={race ? ["Both cards receive the same called numbers.", "Tap called numbers on your card to mark them.", "Complete a row, column or diagonal and claim Bingo before the computer.", "Enable Voice for spoken numbers."] : HOW_TO_PLAY}
             onComplete={(result) => void finishRound(run.possession, result)}
           />
         )}
 
         {saving && <div role="status" className="absolute inset-0 flex items-center justify-center bg-slate-950 text-white"><Loader2 className="mr-2 h-5 w-5 animate-spin"/> Saving round…</div>}
-        {seated && !finished && !saving && !myTurn && !computersTurn && (
+        {seated && !finished && !saving && !race && !myTurn && !computersTurn && (
           <BingoBoard
             active={false}
             roundLabel={roundLabel}
@@ -272,7 +302,7 @@ export default function BingoPage() {
           onToggleMute={toggleMute}
           open={!seated && !finished && game.status === "active"}
           title="Bingo"
-          subtitle={game.mode === "solo" ? "Race to a line — solo vs Computer" : `Race to a line — you vs ${opponentName}`}
+          subtitle={race ? "Live Bingo race — first valid claim wins" : game.mode === "solo" ? "Race to a line — solo vs Computer" : `Timed rounds — you vs ${opponentName}`}
           me={{ name: myName, avatarUrl: myAvatar }}
           them={{ name: oppLabel, avatarUrl: game.mode === "solo" ? null : opponentAvatar, isComputer: game.mode === "solo" }}
           stats={stats}
