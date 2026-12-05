@@ -1,0 +1,29 @@
+# Membership release verification — billing blocked
+Every advertised benefit must pass authenticated end-to-end tests before billing is enabled. A passing build, a UI card, or a database migration alone is not evidence of a functioning paid feature.
+Use isolated test accounts and non-production payment fixtures; never assign real paying status to existing users. Record commit, deployment, test date, account tier, expected/actual results, and evidence. All rows below remain OPEN until evidence is recorded.
+
+| Benefit | Required acceptance evidence |
+|---|---|
+| Social feed, My Circle, messaging | Free/Plus/Pro can post, read, message; ownership, privacy and blocking honored |
+| Standard games and radio | All tiers can play standard games and listen; audience cannot control station playlist |
+| Marketplace, Local Help, Opportunities | All tiers can browse and use basic flows; ownership restrictions remain |
+| Basic AI and storage | Free quota boundaries and reset; byte accounting across all upload routes |
+| Safety and parental controls | All tiers retain access; minors cannot modify parent-only settings |
+| Expanded AI chat, voice, documents | Plus/Pro get defined allowances; actual audio duration and document classification verified, including alternate endpoints |
+| Image generation and storage | Exact quota limits, simultaneous requests, actual stored bytes, existing files and deletion reconciliation |
+| Advanced tax and job estimates | Define differentiated functionality, verify outputs with fixtures; do not promise professional accuracy or filing unless implemented |
+| Station creation and live hosting | Station capacity, concurrent creation, authoritative duration accounting and termination, audience/guest grants, audio-only calls |
+| Premium games and ad-free | Identify specific premium games or remove claim; verify ad-free behavior against actual advertising integration |
+| Higher allowances | Pro receives exactly documented amounts; display reset times and usage; enforce all paths |
+| Business/creator analytics | Accurate own-account metrics; Free/Plus denied premium endpoints; no cross-account access |
+| Enhanced storefront/employer tools | Specify incremental tools, enforce in server and UI, test ownership and transactions |
+| Advanced deals/pro estimator | Specify incremental tools, validate server enforcement and calculation accuracy |
+
+## Cross-cutting release tests
+- Free cannot access paid capabilities via UI, deep links, direct API, local storage changes or tampered requests.
+- Plus cannot access Pro-only benefits; Pro inherits Plus and Free.
+- Verify renewal, expiration, refunds, cancellation at period end, downgrade, account switching, multiple devices, offline/failure states and retry behavior.
+- Verify all supported payment providers using test transactions only, including signed webhook validation, replay/idempotency and restoration.
+- Reconcile R2 and Supabase object inventory, existing files, signed PUT actual size and deletion; secure private document downloads.
+- Resolve published podcast upload regression with tested compatible frontend; do not publish unrelated changes without review.
+- No live payment activation while any advertised item remains OPEN. Remove unsupported promises from cards before launch or implement and verify them.
