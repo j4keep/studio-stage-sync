@@ -23,7 +23,7 @@ const NotificationBell = () => {
   const notificationsEnabled = localStorage.getItem("wheuat_notifications") !== "false";
   const showJobNotifs = jobNotificationsEnabled();
 
-  const { data: notifications = [] } = useQuery({
+  const { data: notifications = [], isError, isLoading, refetch } = useQuery({
     queryKey: ["notifications", user?.id, showJobNotifs],
     queryFn: async () => {
       if (!user) return [];
@@ -34,7 +34,7 @@ const NotificationBell = () => {
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
-      const rows = (data || []).filter((n: any) => !["booking", "studio", "session_verify"].includes(n.reference_type) && !["booking", "studio_booking", "session_verify"].includes(n.type));
+      const rows = (data || []).filter((n: any) => !["booking", "studio", "session_verify", "battle"].includes(n.reference_type) && !["booking", "studio_booking", "session_verify", "battle"].includes(n.type));
       if (showJobNotifs) return rows;
       return rows.filter((n: any) => !isJobNotification(n));
     },
@@ -93,15 +93,14 @@ const NotificationBell = () => {
       if (notification.reference_id) navigate(`/circle/c/${notification.reference_id}`);
       else navigate("/circle");
     }
-    else if (notification.reference_type === "battle") navigate("/battles");
     else if (notification.reference_type === "message") {
       if (notification.reference_id) navigate("/messages", { state: { conversationId: notification.reference_id } });
       else navigate("/messages");
     }
     else if (notification.reference_type === "purchase") navigate("/earnings");
-    else if (notification.reference_type === "post") navigate("/feed");
+    else if (notification.reference_type === "post") navigate(notification.reference_id ? `/feed?post=${encodeURIComponent(notification.reference_id)}` : "/feed");
     else if (notification.reference_type === "ticket") navigate("/help");
-    else if (notification.reference_type === "follow") navigate(`/artist/${notification.reference_id}`);
+    else if (notification.reference_type === "follow") navigate(notification.reference_id ? `/artist/${encodeURIComponent(notification.reference_id)}` : "/circle");
     else if (notification.reference_type === "rating" || notification.type === "rating") navigate("/profile");
     else if (notification.reference_type === "gig" || notification.type === "gig") {
       if (notification.reference_id) navigate(`/gigs/${notification.reference_id}`);
@@ -136,14 +135,14 @@ const NotificationBell = () => {
           <div className="flex items-center justify-between">
             <SheetTitle className="text-base font-display">Notifications</SheetTitle>
             {unreadCount > 0 && (
-              <button onClick={() => markAllRead.mutate()} className="text-xs text-primary font-semibold">
+              <button disabled={markAllRead.isPending} onClick={() => markAllRead.mutate()} className="text-xs text-primary font-semibold">
                 Mark all read
               </button>
             )}
           </div>
         </SheetHeader>
         <div className="overflow-y-auto max-h-[80vh]">
-          {notifications.length === 0 ? (
+          {isLoading ? <p className="p-6 text-center text-sm text-muted-foreground">Loading notifications…</p> : isError && notifications.length === 0 ? <button onClick={() => void refetch()} className="w-full p-6 text-center text-sm text-primary">Could not load notifications. Tap to retry.</button> : notifications.length === 0 ? (
             <div className="text-center py-12">
               <Bell className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">No notifications yet</p>
