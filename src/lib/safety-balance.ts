@@ -265,9 +265,8 @@ export function formatMinutes(total: number): string {
 
 export function generateParentLinkCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let out = "";
-  for (let i = 0; i < 6; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return out;
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
 }
 
 export function minutesUntil(dateIso: string, now = new Date()): number {
