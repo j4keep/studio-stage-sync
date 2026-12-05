@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -32,6 +32,7 @@ export default function DealCreatePage() {
   const [businessId, setBusinessId] = useState("");
   const [step, setStep] = useState<"form" | "preview">("form");
   const [submitting, setSubmitting] = useState(false);
+  const publishLock=useRef(false);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [existingCover, setExistingCover] = useState<string | null>(null);
@@ -44,11 +45,11 @@ export default function DealCreatePage() {
   const [regularPrice, setRegularPrice] = useState("");
   const [dealPrice, setDealPrice] = useState("");
   const [discountValue, setDiscountValue] = useState("");
-  const [startsAt, setStartsAt] = useState(() => new Date().toISOString().slice(0, 16));
+  const [startsAt, setStartsAt] = useState(() => localDateInput(new Date()));
   const [expiresAt, setExpiresAt] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14);
-    return d.toISOString().slice(0, 16);
+    return localDateInput(d);
   });
   const [redemptionType, setRedemptionType] = useState<string>(REDEMPTION_TYPES[0].id);
   const [promoCode, setPromoCode] = useState("");
@@ -111,8 +112,8 @@ export default function DealCreatePage() {
         setRegularPrice(d.regular_price != null ? String(d.regular_price) : "");
         setDealPrice(d.deal_price != null ? String(d.deal_price) : "");
         setDiscountValue(d.discount_value != null ? String(d.discount_value) : "");
-        setStartsAt(new Date(d.starts_at).toISOString().slice(0, 16));
-        setExpiresAt(new Date(d.expires_at).toISOString().slice(0, 16));
+        setStartsAt(localDateInput(new Date(d.starts_at)));
+        setExpiresAt(localDateInput(new Date(d.expires_at)));
         setRedemptionType(d.redemption_type);
         setPromoCode(d.promo_code || "");
         setTotalLimit(d.total_claim_limit != null ? String(d.total_claim_limit) : "");
@@ -162,10 +163,14 @@ export default function DealCreatePage() {
       toast.error("Title, category, and description are required");
       return false;
     }
-    if (!expiresAt || new Date(expiresAt) <= new Date(startsAt)) {
+    if (!startsAt || !expiresAt || !Number.isFinite(Date.parse(startsAt)) || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt)<=Date.parse(startsAt) || Date.parse(expiresAt)<=Date.now()) {
       toast.error("Expiration must be after start date");
       return false;
     }
+    if ([regularPrice,dealPrice,discountValue,minimumPurchase].some(v=>v.trim() && (!Number.isFinite(Number(v))||Number(v)<0))) {toast.error("Enter valid nonnegative prices and discounts");return false;}
+    if ([totalLimit,perUserLimit].some(v=>v.trim() && (!Number.isSafeInteger(Number(v))||Number(v)<1)) || (totalLimit && Number(perUserLimit||1)>Number(totalLimit))) {toast.error("Enter valid claim limits");return false;}
+    if (ageRestriction.trim() && (!Number.isInteger(Number(ageRestriction))||Number(ageRestriction)<0||Number(ageRestriction)>120)){toast.error("Enter a valid minimum age");return false;}
+    if(externalUrl.trim()){try{if(!["https:","http:"].includes(new URL(externalUrl).protocol))throw Error();}catch{toast.error("Enter a valid website URL");return false;}}
     if (regularPrice && dealPrice && Number(dealPrice) > Number(regularPrice)) {
       toast.error("Deal price cannot exceed regular price");
       return false;
@@ -181,11 +186,12 @@ export default function DealCreatePage() {
   };
 
   const publish = async () => {
-    if (!validate() || !user) return;
+    if (publishLock.current || submitting || !validate() || !user) return;
     if (!canPublish) {
       toast.error("Deal posting is suspended for this business — contact support");
       return;
     }
+    publishLock.current=true;
     setSubmitting(true);
     try {
       let coverUrl: string | null = null;
@@ -269,6 +275,7 @@ export default function DealCreatePage() {
     } catch (e: any) {
       toast.error(e?.message || "Could not publish deal");
     } finally {
+      publishLock.current=false;
       setSubmitting(false);
     }
   };
@@ -503,4 +510,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </label>
   );
+}
+
+function localDateInput(date: Date): string {
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
 }
