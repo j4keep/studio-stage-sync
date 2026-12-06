@@ -17,6 +17,7 @@ const SocialBalanceGuard = ({ children }: { children: ReactNode }) => {
   const { pathname } = useLocation();
   const {
     policy,
+    usageUnavailable,
     continuousMinutes,
     showContinuousReminder,
     dismissReminder,
@@ -29,6 +30,9 @@ const SocialBalanceGuard = ({ children }: { children: ReactNode }) => {
     return getSocialLockReason(policy);
   }, [pathname, policy]);
 
+  if (usageUnavailable && policy?.age_band === "teen" && isSocialConsumptionPath(pathname) && !isUtilityAllowedDuringSocialLock(pathname)) {
+    return <div className="p-6 text-center"><h1 className="font-bold">Social access temporarily unavailable</h1><p>Reconnect to verify your daily allowance. Settings and support remain available.</p><a href="/settings" className="underline">Settings</a></div>;
+  }
   if (lock) {
     return (
       <SocialBalanceLockScreen

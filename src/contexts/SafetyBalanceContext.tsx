@@ -57,6 +57,7 @@ type SafetyContextValue = {
   extendTeenSocialTime: (extraMinutes: number, teenUserId: string) => Promise<AccountSafetyPolicy | null>;
   listLinkedTeens: () => Promise<AccountSafetyPolicy[]>;
   updateTeenPolicy: (teenUserId: string, patch: Partial<AccountSafetyPolicy>) => Promise<AccountSafetyPolicy | null>;
+  usageUnavailable: boolean;
   continuousMinutes: number;
   showContinuousReminder: boolean;
   dismissReminder: () => void;
@@ -111,6 +112,7 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const tickRef = useRef<number | null>(null);
+  const [usageUnavailable, setUsageUnavailable] = useState(false);
   const continuousRef = useRef(0);
   const [continuousMinutes, setContinuousMinutes] = useState(0);
   const [reminderDismissedAt, setReminderDismissedAt] = useState(0);
@@ -264,13 +266,9 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
         .maybeSingle();
       if (!row) return null;
       const teen = normalizePolicyRow(row as unknown as Record<string, unknown>, teenUserId);
-      const today = localDateString();
-      const used = teen.social_usage_date === today ? teen.social_minutes_used_today : 0;
       const limit = teen.daily_social_limit_minutes ?? 120;
       return updateTeenPolicy(teenUserId, {
         daily_social_limit_minutes: limit + extraMinutes,
-        social_minutes_used_today: used,
-        social_usage_date: today,
       });
     },
     [updateTeenPolicy],
@@ -302,35 +300,35 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    let active = true;
+    let busy = false;
+    const sync = async () => {
+      if (busy || !active || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const { data, error } = await (supabase as any).rpc("yaj_social_usage", { p_reserve: true });
+        if (error || !data || typeof data.used !== "number") throw new Error("Usage unavailable");
+        if (!active) return;
+        setUsageUnavailable(false);
+        setPolicy(prev => prev?.user_id === user.id ? {...prev, social_minutes_used_today:data.used, social_usage_date:data.usage_date, daily_social_limit_minutes:data.limit} : prev);
+      } catch {
+        if (active) setUsageUnavailable(true);
+      } finally { busy = false; }
+    };
+    void sync();
+    const onVisible = () => { void sync(); };
+    document.addEventListener("visibilitychange", onVisible);
     tickRef.current = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       continuousRef.current += 1;
       setContinuousMinutes(continuousRef.current);
-
-      setPolicy((prev) => {
-        if (!prev) return prev;
-        const today = localDateString();
-        const used = prev.social_usage_date === today ? prev.social_minutes_used_today : 0;
-        const nextUsed = used + 1;
-        void supabase
-          .from("account_safety_policies" as any)
-          .update({
-            social_minutes_used_today: nextUsed,
-            social_usage_date: today,
-          } as any)
-          .eq("user_id", user.id);
-        return {
-          ...prev,
-          social_minutes_used_today: nextUsed,
-          social_usage_date: today,
-        };
-      });
+      void sync();
     }, 60_000);
-
     return () => {
-      if (tickRef.current) {
-        window.clearInterval(tickRef.current);
-        tickRef.current = null;
-      }
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      if (tickRef.current) window.clearInterval(tickRef.current);
+      tickRef.current = null;
     };
   }, [user, policy?.user_id, location.pathname]);
 
@@ -369,6 +367,7 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
       extendTeenSocialTime,
       listLinkedTeens,
       updateTeenPolicy,
+      usageUnavailable,
       continuousMinutes,
       showContinuousReminder,
       dismissReminder,
@@ -390,6 +389,7 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
       extendTeenSocialTime,
       listLinkedTeens,
       updateTeenPolicy,
+      usageUnavailable,
       continuousMinutes,
       showContinuousReminder,
       dismissReminder,

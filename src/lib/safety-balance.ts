@@ -175,7 +175,7 @@ export function isDetoxActive(policy: Pick<AccountSafetyPolicy, "detox_until">, 
 
 export function effectiveSocialMinutesUsed(
   policy: Pick<AccountSafetyPolicy, "social_minutes_used_today" | "social_usage_date">,
-  today = localDateString(),
+  today = new Date().toISOString().slice(0,10),
 ): number {
   if (policy.social_usage_date !== today) return 0;
   return policy.social_minutes_used_today || 0;
@@ -189,7 +189,7 @@ export function isDailySocialLimitReached(
   today = localDateString(),
 ): boolean {
   const limit = policy.daily_social_limit_minutes;
-  if (limit == null || limit <= 0) return false;
+  if (limit == null) return false;
   return effectiveSocialMinutesUsed(policy, today) >= limit;
 }
 
@@ -240,7 +240,7 @@ export function getSocialLockReason(
   if (!policy) return null;
   if (isDetoxActive(policy, now)) return "detox";
   if (isWithinQuietHours(policy, now)) return "quiet_hours";
-  if (isDailySocialLimitReached(policy, localDateString(now))) return "daily_limit";
+  if (isDailySocialLimitReached(policy, now.toISOString().slice(0,10))) return "daily_limit";
   return null;
 }
 
