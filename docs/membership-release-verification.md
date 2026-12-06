@@ -42,3 +42,6 @@ Use isolated test accounts and non-production payment fixtures; never assign rea
 
 ## Voice rollout
 - Default voice enforcement enabled in source, with explicit off override. Deploy compatible client before activating updated voice endpoints. Compressed recording/file input is decoded to mono PCM WAV client-side; unsupported codecs remain a device-specific test requirement. Post rewriting now sends signed-in session instead of anonymous key. All cloud speech (including wellness coaching) shares the voice allowance; ordinary peer-to-peer calls do not use it. Provider output, remaining allowance behavior, signed-in iOS/Android recording and playback still require end-to-end validation.
+
+## Storage accounting rollout
+- Existing Supabase object sizes are counted directly by owner, across buckets, and included in R2 reservation decisions. No file is moved or deleted. The membership screen shows voice seconds, recorded storage and station count from own-account RPCs only. Storage inventory is explicitly partial until R2 listing/reconciliation and direct Supabase upload admission are verified. Keep storage enforcement off until both paths and signed PUT settlement are tested.
