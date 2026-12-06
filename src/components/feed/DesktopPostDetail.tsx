@@ -227,7 +227,7 @@ export default function DesktopPostDetail({ items, startIndex, onClose, happenin
         {/* Tall media only — no white profile/caption panel under it */}
         <div className="relative h-[min(92vh,920px)] w-[min(480px,48vw)] overflow-hidden rounded-2xl bg-neutral-950 shadow-2xl">
           {post.media_type === "video" && post.media_url ? (
-            <DesktopPostVideoPlayer src={post.media_url} title={caption || "YAJ post"} className="h-full" />
+            <DesktopPostVideoPlayer src={post.media_url} postId={post.id} title={caption || "YAJ post"} className="h-full" />
           ) : post.media_url ? (
             <img src={post.media_url} alt="" className="h-full w-full object-contain" />
           ) : (

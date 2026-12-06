@@ -16,11 +16,15 @@ import {
   unlockFeedAudioSession,
 } from "@/lib/feed-video-playback";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { useVideoCaptions } from "./useVideoCaptions";
 
 type Props = {
   src: string;
   className?: string;
   title?: string;
+  /** Feed post this video belongs to; enables translated captions. */
+  postId?: string;
 };
 
 function formatTime(seconds: number) {
@@ -31,8 +35,10 @@ function formatTime(seconds: number) {
 }
 
 /** Desktop post video — gesture-safe unmute, bottom progress, no playback speed. */
-export default function DesktopPostVideoPlayer({ src, className = "", title = "YAJ" }: Props) {
+export default function DesktopPostVideoPlayer({ src, className = "", title = "YAJ", postId }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const { user } = useAuth();
+  const cc = useVideoCaptions(postId, src, videoRef, !!postId);
   const shellRef = useRef<HTMLDivElement>(null);
   const sessionCleanupRef = useRef<(() => void) | null>(null);
   const [playing, setPlaying] = useState(true);
@@ -264,6 +270,12 @@ export default function DesktopPostVideoPlayer({ src, className = "", title = "Y
         onClick={togglePlay}
       />
 
+      {cc.enabled && (cc.line || cc.status) && (
+        <div className="pointer-events-none absolute inset-x-5 bottom-20 z-10 text-center">
+          <span dir="auto" translate="no" className="inline-block whitespace-pre-wrap rounded bg-black/85 px-3 py-2 text-base font-semibold leading-snug text-white">{cc.line || cc.status}</span>
+        </div>
+      )}
+
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10">
         <div className="pointer-events-auto flex items-center gap-2 bg-gradient-to-t from-black/75 to-transparent px-3 pb-3.5 pt-10 text-white">
           <button
@@ -296,6 +308,17 @@ export default function DesktopPostVideoPlayer({ src, className = "", title = "Y
           >
             {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
           </button>
+          {postId && (
+            <button
+              type="button"
+              onClick={() => { if (!user) { toast.error("Sign in to use captions"); return; } cc.toggle(); }}
+              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15"
+              aria-label="Translated captions"
+              aria-pressed={cc.enabled}
+            >
+              <span className={`rounded px-1 text-[11px] font-bold ${cc.enabled ? "bg-white text-black" : "border border-white"}`}>CC</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void togglePiP()}

@@ -95,8 +95,6 @@ Deno.test("YAJ TV live is retired: nobody gets a join pass, not even the recorde
     assert(!d.allow && d.code === "feature_retired" && d.status === 410);
   }
 });
-  assert(!fake.allow && fake.status === 404, "naming a room after yourself does not make you its host");
-});
 
 Deno.test("circle live: unseen sessions are refused; the host is the recorded host", async () => {
   const hidden = await decide("circle_abc_1", ME, true, { circleLive: () => Promise.resolve(null) });

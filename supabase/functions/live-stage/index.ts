@@ -24,7 +24,7 @@ const Body = z.object({
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-const SWEEP_MS = 75_000, SWEEP_EVERY_MS = 4_000;
+const SWEEP_MS = 130_000, SWEEP_EVERY_MS = 4_000;
 /** After a room is closed: delete it again every few seconds until every 60-second join pass has expired. */
 function sweepClosedRoom(svc: RoomServiceClient, room: string) {
   const work = (async () => {

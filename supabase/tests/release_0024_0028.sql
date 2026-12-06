@@ -21,8 +21,8 @@ BEGIN
   room := 'pod_' || replace(gen_random_uuid()::text, '-', '');
   r := public.yaj_budgeted_stage_open(n, 'user_' || replace(gen_random_uuid()::text, '-', '') || '_1');
   names := names || 'hosting/all:public-live-without-record-refused'::text; oks := oks || (r->>'reason' = 'not_host');
-  r := public.yaj_budgeted_stage_open(n, 'meet_stage_' || n::text);
-  names := names || 'hosting/all:private-and-other-room-kinds-never-budgeted'::text; oks := oks || (r->>'reason' = 'unsupported_broadcast_room');
+  r := public.yaj_budgeted_stage_open(n, 'meet_stage_' || other::text);
+  names := names || 'hosting/all:meet-stage-of-another-account-refused'::text; oks := oks || (r->>'reason' = 'not_host' AND NOT EXISTS (SELECT 1 FROM public.broadcast_host_sessions WHERE host_id = n));
   r := public.yaj_budgeted_stage_open(n, 'chat-call-' || gen_random_uuid()::text);
   names := names || 'hosting/all:private-calls-never-charged'::text; oks := oks || (r->>'reason' = 'unsupported_broadcast_room' AND NOT EXISTS (SELECT 1 FROM public.broadcast_host_sessions WHERE host_id = n));
   r := public.yaj_budgeted_stage_open(n, 'radio-' || gen_random_uuid()::text || '-' || gen_random_uuid()::text);
@@ -37,14 +37,18 @@ BEGIN
   v := public.yaj_begin_broadcast_close(other, txt);
   names := names || 'hosting/free:closing-clears-radio-live-flag'::text; oks := oks || (v->>'ok' = 'true' AND (SELECT NOT is_live AND live_session_id IS NULL FROM public.radio_stations WHERE id = st));
   names := names || 'hosting/free:closing-room-refuses-reopen'::text; oks := oks || (public.yaj_budgeted_stage_open(other, txt)->>'reason' = 'room_already_closed');
-  names := names || 'hosting/free:other-room-waits-while-previous-is-closing'::text; oks := oks || (public.yaj_budgeted_stage_open(other, 'pod_' || replace(gen_random_uuid()::text, '-', ''))->>'reason' = 'another_broadcast_active');
+  names := names || 'hosting/free:other-room-waits-while-previous-is-closing'::text; PERFORM public.yaj_register_podcast_room(other, 'pod_fxwaitaaaaaaaa'); oks := oks || (public.yaj_budgeted_stage_open(other, 'pod_fxwaitaaaaaaaa')->>'reason' = 'another_broadcast_active');
   UPDATE public.broadcast_host_sessions SET started_at = t - interval '10 minutes', closing_at = t - interval '4 minutes' WHERE id = (v->>'session_id')::uuid;
   names := names || 'hosting/free:finish-accepted'::text; oks := oks || public.broadcast_host_finish(other, txt, (v->>'session_id')::uuid);
   names := names || 'hosting/free:charged-to-closing-time-not-quarantine-end'::text; oks := oks || ((SELECT ended_at = closing_at FROM public.broadcast_host_sessions WHERE id = (v->>'session_id')::uuid));
   names := names || 'hosting/free:finish-is-idempotent'::text; oks := oks || (NOT public.broadcast_host_finish(other, txt, (v->>'session_id')::uuid));
   names := names || 'hosting/free:settled-room-refuses-reopen'::text; oks := oks || (public.yaj_budgeted_stage_open(other, txt)->>'reason' = 'room_already_closed');
+  names := names || 'hosting/all:podcast-room-without-owner-record-refused'::text; oks := oks || (public.yaj_budgeted_stage_open(n, room)->>'reason' = 'room_not_found');
+  names := names || 'hosting/all:creator-registers-podcast-room'::text; oks := oks || (public.yaj_register_podcast_room(n, room)->>'ok' = 'true');
+  names := names || 'hosting/all:another-account-cannot-register-it'::text; oks := oks || (public.yaj_register_podcast_room(other, room)->>'reason' = 'not_host');
+  names := names || 'hosting/all:unregistered-opener-cannot-take-it-with-the-limit-off'::text; oks := oks || (public.live_stage_open(other, room)->>'reason' = 'not_host');
   r := public.yaj_budgeted_stage_open(n, room); sid := (r->>'session_id')::uuid;
-  names := names || 'hosting/free:podcast-first-opener-hosts'::text; oks := oks || (r->>'ok' = 'true');
+  names := names || 'hosting/free:podcast-registered-owner-hosts'::text; oks := oks || (r->>'ok' = 'true');
   names := names || 'hosting/free:podcast-second-account-refused'::text; oks := oks || (public.yaj_budgeted_stage_open(other, room)->>'reason' = 'not_host');
   names := names || 'hosting/free:reconnect-keeps-reservation'::text; oks := oks || (public.yaj_budgeted_stage_open(n, room)->>'session_id' = sid::text);
   names := names || 'hosting/all:malformed-podcast-name-unsupported'::text; oks := oks || (public.yaj_budgeted_stage_open(n, 'pod_x')->>'reason' = 'unsupported_broadcast_room');
@@ -55,14 +59,14 @@ BEGIN
     IF c.tier <> 'free' THEN INSERT INTO public.user_subscriptions (user_id, plan_type, status, payment_status, start_date, end_date) VALUES (n, c.tier, 'active', 'paid', t - interval '1 day', t + interval '40 days'); END IF;
     IF a + (c.secs - 1) * interval '1 second' < t THEN
       INSERT INTO public.broadcast_host_sessions (host_id, room, started_at, expires_at, ended_at) VALUES (n, 'pod_fxused' || c.tier, a, a + (c.secs - 1) * interval '1 second', a + (c.secs - 1) * interval '1 second');
-      r := public.yaj_budgeted_stage_open(n, 'pod_fxlast' || c.tier || 'aaaa');
+      PERFORM public.yaj_register_podcast_room(n, 'pod_fxlast' || c.tier || 'aaaa'); r := public.yaj_budgeted_stage_open(n, 'pod_fxlast' || c.tier || 'aaaa');
       names := names || ('hosting/' || c.tier || ':last-second-of-the-month-admitted'); oks := oks || (r->>'ok' = 'true' AND extract(epoch FROM (r->>'expires_at')::timestamptz - clock_timestamp()) <= 1);
       UPDATE public.broadcast_host_sessions SET ended_at = expires_at WHERE host_id = n AND ended_at IS NULL;
-      r := public.yaj_budgeted_stage_open(n, 'pod_fxover' || c.tier || 'aaaa');
+      PERFORM public.yaj_register_podcast_room(n, 'pod_fxover' || c.tier || 'aaaa'); r := public.yaj_budgeted_stage_open(n, 'pod_fxover' || c.tier || 'aaaa');
       names := names || ('hosting/' || c.tier || ':exact-limit-used-refused-until-next-month'); oks := oks || (r->>'reason' = 'hosting_allowance_exhausted' AND (r->>'resets_at')::timestamptz = b);
     ELSE
       -- too early in the month for this plan's full limit to fit: check the reservation equals the whole limit instead
-      r := public.yaj_budgeted_stage_open(n, 'pod_fxfull' || c.tier || 'aaaa');
+      PERFORM public.yaj_register_podcast_room(n, 'pod_fxfull' || c.tier || 'aaaa'); r := public.yaj_budgeted_stage_open(n, 'pod_fxfull' || c.tier || 'aaaa');
       names := names || ('hosting/' || c.tier || ':fresh-month-reserves-the-full-limit'); oks := oks || (r->>'ok' = 'true' AND abs(extract(epoch FROM (r->>'expires_at')::timestamptz - clock_timestamp()) - least(c.secs, extract(epoch FROM b - clock_timestamp()))) < 5);
       DELETE FROM public.user_subscriptions WHERE user_id = n;
       i := public.yaj_broadcast_clamp_expiry();
@@ -71,8 +75,18 @@ BEGIN
   END LOOP;
   DELETE FROM public.broadcast_host_sessions WHERE host_id = n; DELETE FROM public.user_subscriptions WHERE user_id = n;
   INSERT INTO public.broadcast_host_sessions (host_id, room, started_at, expires_at, ended_at) VALUES (n, 'pod_fxprevmonth', a - interval '3 hours', a - interval '1 hour', a - interval '1 hour');
-  r := public.yaj_budgeted_stage_open(n, 'pod_fxnewmonthaaaa');
+  PERFORM public.yaj_register_podcast_room(n, 'pod_fxnewmonthaaaa'); r := public.yaj_budgeted_stage_open(n, 'pod_fxnewmonthaaaa');
   names := names || 'hosting/free:last-months-hosting-does-not-count'::text; oks := oks || (r->>'ok' = 'true');
+  DELETE FROM public.broadcast_host_sessions WHERE host_id = n; DELETE FROM public.live_stage_sessions WHERE host_user_id = n;
+  r := public.yaj_budgeted_stage_open(n, 'meet_stage_' || n::text);
+  names := names || 'hosting/free:meet-stage-reserved-on-the-shared-ledger'::text; oks := oks || (r->>'ok' = 'true' AND EXISTS (SELECT 1 FROM public.broadcast_host_sessions x WHERE x.host_id = n AND x.room = 'meet_stage_' || n::text AND x.ended_at IS NULL));
+  v := public.yaj_begin_broadcast_close(n, 'meet_stage_' || n::text);
+  names := names || 'hosting/free:meet-stage-cannot-reopen-while-closing'::text; oks := oks || (public.yaj_budgeted_stage_open(n, 'meet_stage_' || n::text)->>'reason' IN ('previous_broadcast_expiring', 'another_broadcast_active'));
+  UPDATE public.broadcast_host_sessions SET started_at = t - interval '10 minutes', closing_at = t - interval '4 minutes' WHERE id = (v->>'session_id')::uuid;
+  PERFORM public.broadcast_host_finish(n, 'meet_stage_' || n::text, (v->>'session_id')::uuid);
+  r := public.yaj_budgeted_stage_open(n, 'meet_stage_' || n::text);
+  names := names || ('hosting/free:meet-stage-reopens-after-settlement-on-the-same-total' || CASE WHEN r->>'ok' = 'true' THEN '' ELSE ' [' || COALESCE(r->>'reason', '?') || ' finish=' || COALESCE((SELECT x.ended_at::text FROM public.broadcast_host_sessions x WHERE x.id = (v->>'session_id')::uuid), 'open') || ']' END); oks := oks || (r->>'ok' = 'true' AND (SELECT count(*) FROM public.broadcast_host_sessions x WHERE x.host_id = n AND x.room = 'meet_stage_' || n::text) = 2);
+  names := names || 'hosting/all:podcast-owner-functions-service-only'::text; oks := oks || (NOT has_function_privilege('authenticated', 'public.yaj_register_podcast_room(uuid,text)', 'execute') AND NOT has_table_privilege('authenticated', 'public.podcast_room_owners', 'select') AND NOT has_table_privilege('authenticated', 'public.yajtv_live_sessions', 'insert'));
   names := names || 'hosting/all:functions-service-only'::text; oks := oks || (NOT has_function_privilege('authenticated', 'public.yaj_budgeted_stage_open(uuid,text)', 'execute') AND NOT has_function_privilege('anon', 'public.yaj_begin_broadcast_close(uuid,text)', 'execute') AND NOT has_function_privilege('authenticated', 'public.yaj_broadcast_clamp_expiry()', 'execute') AND NOT has_function_privilege('authenticated', 'public.broadcast_host_finish(uuid,text,uuid)', 'execute'));
 
   -- ===== storage ledger (0025 + 0026) =====

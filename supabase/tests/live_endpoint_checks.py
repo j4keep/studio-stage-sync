@@ -490,7 +490,7 @@ async def hosting_async(S, h, v):
     check(S, "free", "scheduled checker settles the broadcast by itself (no manual call)", bool(s1 and s1["ended_at"]), s1)
     if s1 and s1["ended_at"]:
         ended = dt.datetime.fromisoformat(s1["ended_at"]); closing = dt.datetime.fromisoformat(s1["closing_at"])
-        check(S, "free", "time is charged to the moment of closing, not to the end of the 90-second quarantine", ended == closing and abs((closing - t_end).total_seconds()) < 15, f"{s1['ended_at']} {s1['closing_at']}")
+        check(S, "free", "time is charged to the moment of closing, not to the end of the quarantine", ended == closing and abs((closing - t_end).total_seconds()) < 15, f"{s1['ended_at']} {s1['closing_at']}")
     try:
         await join(stale); check(S, "free", "the old pass is useless after settlement", False, "stale token joined after settlement")
     except Exception:
@@ -823,7 +823,7 @@ def teenread_suite():
     check(S, "all", "with the 120 minutes used up the timer no longer admits the teen", u2.get("allowed") is False and u2.get("used") == 120, u2)
     check(S, "all", "exhausted limit: feed posts and comments are refused to the signed-in teen", read(t) == 0 and read(t, "post_comments", f"post_id=eq.{pid}") == 0, f"{read(t)}")
     check(S, "all", "exhausted limit: the teen still sees their own post", own is not None and read(t, "posts", f"id=eq.{own}") == 1, own)
-    check(S, "all", "exhausted limit: account safety settings stay readable", read(t, "account_safety_policies", f"user_id=eq.{t['id']}") == 1, read(t, "account_safety_policies", f"user_id=eq.{t['id']}"))
+    check(S, "all", "exhausted limit: account safety settings stay readable", (lambda x: x.ok and len(x.json()) == 1)(user_rest(t, "GET", f"/rest/v1/account_safety_policies?user_id=eq.{t['id']}&select=user_id")), "not readable")
     r = user_rest(t, "POST", "/rest/v1/support_tickets", {"user_id": t["id"], "subject": "selftest", "message": "selftest", "category": "other"})
     check(S, "all", "exhausted limit: a support request can still be sent", r.status_code in (201, 400), f"{r.status_code} {r.text[:150]}")
     check(S, "all", "adult reads the same post normally", read(adult) == 1, read(adult))

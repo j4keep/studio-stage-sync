@@ -7,7 +7,9 @@ import { isServiceCaller } from "../_shared/service-caller.ts";
 // Called by the managed scheduler (or a service credential); never reachable with a member or anonymous key.
 // A broadcast is first marked closing (new joins refused, discovery cleared, room deleted), and only settled once
 // every 60-second join pass issued before that has expired, so an old pass cannot bring the room back unnoticed.
-const QUARANTINE_MS = 90_000;
+// A 60-second join pass is honoured by the live provider for about one more minute (its clock allowance), measured
+// with a real room: a pass still joined 92 seconds after it was issued. Settle only after that window.
+const QUARANTINE_MS = 150_000;
 const HOST_ABSENT_MS = 120_000;
 const missing = (e: unknown) => /not.?found|does not exist|404/i.test(String((e as Error)?.message ?? e));
 
