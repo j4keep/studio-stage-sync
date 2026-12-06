@@ -40,8 +40,11 @@ function mp3(frames: number, id3 = 0) {
   return b;
 }
 
-Deno.test("voice enforcement is off unless the secret is exactly on", () => {
-  for (const v of [undefined, "", "true", "1", "ON", " on", "yaj-voice"]) assertEquals(voiceEnforced(v), false);
+Deno.test("voice enforcement defaults on and supports explicit rollback", () => {
+  for (const v of ["off", "", "true", "1", "ON", " on", "yaj-voice"]) assertEquals(voiceEnforced(v), false);
+  const before = Deno.env.get("AI_VOICE_MINUTES_ENFORCE");
+  Deno.env.delete("AI_VOICE_MINUTES_ENFORCE");
+  try { assertEquals(voiceEnforced(), true); } finally { if (before !== undefined) Deno.env.set("AI_VOICE_MINUTES_ENFORCE",before); }
   assertEquals(voiceEnforced("on"), true);
 });
 

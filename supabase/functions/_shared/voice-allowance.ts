@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 /**
- * Voice allowance in measured seconds. Off unless this secret is exactly "on".
+ * Voice allowance in measured seconds. On by default; explicit off is rollback.
  * Duration always comes from bytes the backend holds: the WAV a caller uploads, or the MP3 the speech model returns.
  * Nothing a caller says about duration is read.
  */
@@ -10,7 +10,7 @@ export const MAX_HOLD_SECONDS = 1800;
 export type VoiceSource = "transcribe" | "speech" | "chat-audio";
 
 export function voiceEnforced(raw: string | undefined = Deno.env.get(VOICE_ENV)): boolean {
-  return raw === "on";
+  return raw === undefined || raw === "on";
 }
 
 function tag(b: Uint8Array, at: number): string {

@@ -38,7 +38,7 @@ export async function synthesizeYajVoice(text: string, voice?: string): Promise<
 
 /** Transcribe a recorded clip into text. */
 export async function transcribeYajAudio(dataUrl: string): Promise<string> {
-  const { text } = await postJson<{ text: string }>("yaj-transcribe", { audio: dataUrl });
+  const { text } = await postJson<{ text: string }>("yaj-transcribe", { audio: await normalizeVoiceAudio(dataUrl) });
   return text;
 }
 
@@ -109,6 +109,26 @@ function blobToDataUrl(blob: Blob): Promise<string> {
     r.onerror = () => reject(r.error);
     r.readAsDataURL(blob);
   });
+}
+
+/** Normalize compressed microphone recordings and picked audio to measurable PCM. */
+async function normalizeVoiceAudio(dataUrl: string): Promise<string> {
+  if (/^data:audio\/(wav|wave|x-wav);base64,/i.test(dataUrl)) return dataUrl;
+  if (!/^data:audio\//i.test(dataUrl) || dataUrl.length > 40_000_000)
+    throw new Error("Choose a supported audio recording under 30 MB.");
+  const context = new AudioContext();
+  try {
+    const bytes = await (await fetch(dataUrl)).arrayBuffer();
+    const decoded = await context.decodeAudioData(bytes);
+    if (!Number.isFinite(decoded.duration) || decoded.duration > 1800)
+      throw new Error("Keep audio recordings under 30 minutes.");
+    const mono = new Float32Array(decoded.length);
+    for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+      const samples = decoded.getChannelData(channel);
+      for (let i=0;i<mono.length;i++) mono[i] += samples[i]/decoded.numberOfChannels;
+    }
+    return await blobToDataUrl(encodeWav([mono], decoded.sampleRate));
+  } finally { await context.close().catch(() => {}); }
 }
 
 export type MicRecorder = { stop: () => Promise<string | null>; cancel: () => void };
@@ -315,7 +335,8 @@ export async function startMicRecording(options: MicOptions = {}): Promise<MicRe
 /** Fallback for browsers without live mic: turn a picked/recorded audio file into a data URL. */
 export async function audioFileToDataUrl(file: File): Promise<string> {
   const type = (file.type || "audio/mp4").split(";")[0];
-  return blobToDataUrl(new Blob([await file.arrayBuffer()], { type }));
+  if (file.size > 30_000_000) throw new Error("Choose an audio file under 30 MB.");
+  return normalizeVoiceAudio(await blobToDataUrl(new Blob([await file.arrayBuffer()], { type })));
 }
 
 // ---------------------------------------------------------------------------
