@@ -122,3 +122,16 @@ export async function requireAiFeature(
   if (!userId) return deny(401, { error: "Please sign in to use this feature.", code: "sign_in_required" }, corsHeaders);
   return reserveQuota(userId, feature, corsHeaders);
 }
+
+/** Verified account id behind a request, or null; never throws and never refuses. */
+export async function peekUserId(req: Request): Promise<string | null> {
+  try {
+    const auth = req.headers.get("Authorization") ?? "";
+    if (!auth.startsWith("Bearer ")) return null;
+    const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
+    const { data } = await client.auth.getClaims(auth.slice(7));
+    return data?.claims?.role === "authenticated" && typeof data.claims.sub === "string" ? data.claims.sub : null;
+  } catch {
+    return null;
+  }
+}

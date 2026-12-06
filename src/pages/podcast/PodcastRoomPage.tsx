@@ -503,7 +503,11 @@ const PodcastRoomPage = () => {
     canPublish: fromRadio ? true : !isAudience,
     maxParticipants: isAudience ? 24 : 12,
     // The server records this account as the room's host before it joins; guests and listeners register nothing.
-    beforeConnect: isHost ? () => stageAction("open", sessionId) : undefined,
+    beforeConnect: isHost ? async () => {
+      // A session scheduled on this device is recorded as this account's room before it is opened.
+      if (scheduled) await stageAction("register", sessionId);
+      return stageAction("open", sessionId);
+    } : undefined,
   });
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 // W.STUDIO Podcast — Schedule session modal.
 // Local-only. Stores into PodcastSessionStore. Does NOT touch LiveKit/recording.
 
+import { stageAction } from "@/lib/live-stage";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Clock, Lock, Globe, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -107,6 +108,8 @@ export default function PodcastScheduleSheet({ open, onClose, hostId, hostName, 
         visibility,
         password: visibility === "password" ? password : undefined,
       });
+      // Record this account as the room's host on the server before the link is shared.
+      void stageAction("register", created.id);
       toast({ title: "Podcast scheduled", description: new Date(scheduledAt).toLocaleString() });
       onSaved?.(created);
     }

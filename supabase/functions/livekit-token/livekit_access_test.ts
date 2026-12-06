@@ -87,16 +87,14 @@ Deno.test("private calls and interviews refuse anyone who is not part of them", 
   assert(!none.allow);
 });
 
-Deno.test("YAJ TV: only the host publishes; viewers watch while it is live", async () => {
+Deno.test("YAJ TV live is retired: nobody gets a join pass, not even the recorded host", async () => {
   const room = `yajtv_${OTHER.replace(/-/g, "")}_1`;
   const live = () => Promise.resolve({ host_user_id: OTHER, status: "live" });
-  const host = await decide(room, OTHER, true, { yajtv: live });
-  assert(host.allow && host.canPublish && host.role === "host");
-  const viewer = await decide(room, ME, true, { yajtv: live });
-  assert(viewer.allow && !viewer.canPublish);
-  const late = await decide(room, ME, false, { yajtv: () => Promise.resolve({ host_user_id: OTHER, status: "ended" }) });
-  assert(!late.allow);
-  const fake = await decide(`yajtv_${ME.replace(/-/g, "")}_1`, ME, true, { yajtv: () => Promise.resolve(null) });
+  for (const who of [OTHER, ME]) {
+    const d = await decide(room, who, true, { yajtv: live });
+    assert(!d.allow && d.code === "feature_retired" && d.status === 410);
+  }
+});
   assert(!fake.allow && fake.status === 404, "naming a room after yourself does not make you its host");
 });
 

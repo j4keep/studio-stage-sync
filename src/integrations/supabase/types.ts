@@ -2058,6 +2058,45 @@ export type Database = {
           },
         ]
       }
+      feed_video_captions: {
+        Row: {
+          cues: Json | null
+          language: string
+          lease_id: string
+          media_hash: string
+          post_id: string
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cues?: Json | null
+          language: string
+          lease_id?: string
+          media_hash: string
+          post_id: string
+          state: string
+          updated_at?: string
+        }
+        Update: {
+          cues?: Json | null
+          language?: string
+          lease_id?: string
+          media_hash?: string
+          post_id?: string
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feed_video_captions_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       followers: {
         Row: {
           created_at: string
@@ -4237,6 +4276,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      podcast_room_owners: {
+        Row: {
+          created_at: string
+          host_user_id: string
+          room: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          host_user_id: string
+          room: string
+        }
+        Update: {
+          created_at?: string
+          host_user_id?: string
+          room?: string
+        }
+        Relationships: []
       }
       podcast_stream_destinations: {
         Row: {
@@ -7133,6 +7191,15 @@ export type Database = {
       }
       yaj_circle_is_public: { Args: { _circle_id: string }; Returns: boolean }
       yaj_circle_owner: { Args: { _circle_id: string }; Returns: string }
+      yaj_claim_video_captions: {
+        Args: {
+          p_hash: string
+          p_language: string
+          p_post: string
+          p_user: string
+        }
+        Returns: Json
+      }
       yaj_employer_application_counts: {
         Args: { p_job_ids: string[] }
         Returns: {
@@ -7264,6 +7331,10 @@ export type Database = {
         }
         Returns: number
       }
+      yaj_register_podcast_room: {
+        Args: { p_host: string; p_room: string }
+        Returns: Json
+      }
       yaj_social_usage: { Args: { p_reserve?: boolean }; Returns: Json }
       yaj_storage_reconcile_apply: {
         Args: { p_bytes: number; p_found: boolean; p_key: string }
@@ -7277,6 +7348,10 @@ export type Database = {
         }[]
       }
       yaj_supabase_storage_bytes: { Args: { p_user: string }; Returns: number }
+      yaj_teen_social_read_allowed: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       yaj_upsert_circle_content: {
         Args: { p_row: Json }
         Returns: {

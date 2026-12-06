@@ -94,7 +94,7 @@ export function allowanceResponse(r: Exclude<Reservation, { refused: null }>, co
   return new Response(JSON.stringify({
     success: false,
     code: exceeded ? "storage_allowance_exceeded" : "storage_allowance_unavailable",
-    error: exceeded ? "You have used all of your storage space." : "Storage space could not be checked. Try again.",
+    error: exceeded ? "Your storage is full. Delete files you no longer need to free up space, then try again." : "Storage space could not be checked. Try again.",
     ...(exceeded ? r.detail : {}),
   }), { status: exceeded ? 413 : 503, headers: { ...cors, "Content-Type": "application/json" } });
 }

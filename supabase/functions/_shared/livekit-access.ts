@@ -142,13 +142,9 @@ export async function decideLiveAccess(
       return { allow: true, canPublish: wantsPublish, role: "participant", publishVerified: true,
         micOnly: invite.call_kind === "audio", ttlSeconds: Math.min(240, Math.floor((deadline-now)/1000)) };
     }
-    case "yajtv": {
-      const s = await lookups.yajtv(room);
-      if (!s) return NOT_FOUND;
-      if (s.host_user_id === userId) return { allow: true, canPublish: wantsPublish, role: "host", publishVerified: true };
-      if (s.status !== "live") return deny("live_ended", "This live has ended.");
-      return { allow: true, canPublish: false, role: "viewer", publishVerified: true };
-    }
+    case "yajtv":
+      // YAJ TV live is retired (no screen leads to it); its rooms get no join pass at all.
+      return deny("feature_retired", "This live feature is no longer available.", 410);
     case "circle-live": {
       const s = await lookups.circleLive(room);
       if (!s) return NOT_FOUND;

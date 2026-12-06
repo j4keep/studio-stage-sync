@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
       // With the setting on, every broadcast room must be on the ledger; with it off, only rooms that were opened
       // on the ledger (an account under a test override) are held to it, so other rooms behave as before.
       const kind=classifyRoom(room).kind;
-      if(kind==="radio" || kind==="circle-live" || (kind==="legacy" && room.startsWith("pod_"))) {
+      if(kind==="radio" || kind==="circle-live" || kind==="meet-stage" || (kind==="legacy" && room.startsWith("pod_"))) {
         const required=Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on";
         const rows=await one(admin.from("broadcast_host_sessions").select("expires_at,closing_at,ended_at").eq("room",room).order("started_at",{ascending:false}).limit(1));
         const last=(rows as Array<{expires_at:string;closing_at:string|null;ended_at:string|null}>|null)?.[0] ?? null;

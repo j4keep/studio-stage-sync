@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { stageAction } from "@/lib/live-stage";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Hand, Loader2, LogOut, Mic, MicOff, Users, Video, VideoOff, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -46,6 +47,8 @@ function MeetInterviewStageInner() {
     publish: isHost,
     canPublish: true,
     maxParticipants: 40,
+    // The host's stage is recorded on the server first, so its hosting time can be counted when that limit is on.
+    beforeConnect: isHost ? () => stageAction("open", roomName) : undefined,
   });
 
   const stageDoor = useLiveStageDoor({
@@ -217,6 +220,7 @@ function MeetInterviewStageInner() {
           <button
             type="button"
             onClick={() => {
+              if (isHost) void stageAction("end", roomName);
               room.disconnect();
               nav("/meet");
             }}

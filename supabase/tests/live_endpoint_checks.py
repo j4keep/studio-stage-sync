@@ -4,7 +4,7 @@ Runs against the live backend with TEMPORARY accounts only: each account is crea
 per-account enforcement override (membership_enforcement_overrides) and, where a paid plan is needed, a temporary
 membership row; everything is removed again in cleanup(). No existing member, switch or secret is touched.
 Needs SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_PUBLISHABLE_KEY in the environment (never printed).
-Usage: python3 live_endpoint_checks.py [storage] [ai] [voice] [teen] [pro] [hosting]   (default: all)
+Usage: python3 live_endpoint_checks.py [storage] [ai] [voice] [teen] [pro] [hosting] [captions]   (default: all)
 Prints one line per check and a summary by suite and plan; exit code 1 when any check fails.
 """
 import asyncio, base64, json, os, struct, sys, threading, time, uuid, datetime as dt
@@ -432,8 +432,10 @@ def session(room):
 
 async def hosting_async(S, h, v):
     from livekit import rtc
-    def newroom():
-        r = "pod_" + uuid.uuid4().hex[:16]; ROOMS.append(r); return r
+    def newroom(owner=None):
+        r = "pod_" + uuid.uuid4().hex[:16]; ROOMS.append(r)
+        if owner: assert stage(owner, "register", r).ok, "register room"
+        return r
     async def join(tok_resp):
         j = tok_resp.json(); room = rtc.Room(); gone = asyncio.Event()
         room.on("disconnected", lambda *a: gone.set())
@@ -444,14 +446,14 @@ async def hosting_async(S, h, v):
 
     # --- host ends a broadcast; a join pass issued just before is replayed
     used_fill(h, 7200 - 900)
-    r1 = newroom()
+    r1 = newroom(h)
     r = stage(v, "open", r1 + "x"); check(S, "all", "account without the override opens rooms as before (limit off for members)", r.status_code == 200 and session(r1 + "x") is None, r.text[:150]); ROOMS.append(r1 + "x")
     stage(v, "end", r1 + "x")
     r = stage(h, "open", r1); j = r.json(); s0 = session(r1)
     check(S, "free", "host opens a broadcast and only the remaining time is reserved", r.status_code == 200 and s0 and 880 <= (dt.datetime.fromisoformat(s0["expires_at"]) - dt.datetime.fromisoformat(s0["started_at"])).total_seconds() <= 900, f"{r.text[:150]} {s0}")
     r = stage(h, "open", r1); check(S, "free", "reopening the same room (second device) keeps the same reservation", r.status_code == 200 and r.json().get("expires_at") == j.get("expires_at"), r.text[:150])
     r = stage(v, "open", r1); check(S, "all", "another account cannot take over the room", r.status_code == 403, r.text[:120])
-    r = stage(h, "open", newroom()); check(S, "free", "a second simultaneous broadcast is refused", r.status_code == 409 and r.json().get("reason") == "another_broadcast_active", r.text[:120])
+    r = stage(h, "open", newroom(h)); check(S, "free", "a second simultaneous broadcast is refused", r.status_code == 409 and r.json().get("reason") == "another_broadcast_active", r.text[:120])
     r = stage(h, "open", "user_" + uuid.uuid4().hex + "_1"); check(S, "all", "a public live room with no record of its own cannot be claimed", r.status_code in (403, 409) and r.json().get("reason") in ("not_host", "another_broadcast_active"), r.text[:120])
     th = token(h, r1, True); tv = token(v, r1, False)
     check(S, "free", "join passes for a time-limited room last at most 60 seconds", th.ok and tv.ok and jwt_ttl(th.json()["token"]) <= 61 and jwt_ttl(tv.json()["token"]) <= 61, f"{th.status_code} {tv.status_code}")
@@ -469,8 +471,14 @@ async def hosting_async(S, h, v):
         sr, sgone = await join(stale); rejoined = True
     except Exception: pass
     if rejoined:
-        kicked = await wait(sgone, 100)
-        check(S, "free", "a pass issued just before closing can rejoin, and the scheduled checker removes it again within about a minute", kicked, "stale participant not removed in 100s")
+        t0 = time.time(); kicked = await wait(sgone, 100); took = time.time() - t0
+        check(S, "free", "a pass issued just before closing can still rejoin at the provider, and is removed again within 15 seconds", kicked and took <= 15, f"removed={kicked} after {took:.0f}s")
+        print(f"   stale join pass stayed connected for {took:.1f}s")
+        try:
+            sr2, sgone2 = await join(stale); t0 = time.time(); k2 = await wait(sgone2, 60)
+            check(S, "free", "a second rejoin with the same old pass is removed again", k2 and time.time() - t0 <= 15, f"{k2} {time.time() - t0:.0f}s")
+        except Exception:
+            check(S, "free", "a second rejoin with the same old pass is refused", True)
     else:
         check(S, "free", "a pass issued just before closing could not rejoin", True)
     print(f"   stale join pass rejoined the closed room: {rejoined}")
@@ -490,20 +498,22 @@ async def hosting_async(S, h, v):
     # --- running out of time: closed automatically
     u = user_rest(h, "POST", "/rest/v1/rpc/yaj_my_hosting_usage", {}).json()
     used_fill(h, max(u["remaining_seconds"] - 70, 1), ago_hours=60)
-    r2 = newroom(); r = stage(h, "open", r2); s2 = session(r2)
+    r2 = newroom(h); r = stage(h, "open", r2); s2 = session(r2)
     left = (dt.datetime.fromisoformat(s2["expires_at"]) - now()).total_seconds() if s2 else -1
     check(S, "free", "new broadcast after ending continues the same monthly total (no reset)", r.status_code == 200 and 0 < left <= 75, f"{r.text[:120]} left={left}")
     hr2, hgone2 = await join(token(h, r2, True))
     t0 = time.time(); out = await wait(hgone2, left + 100)
     check(S, "free", "host is disconnected automatically when the 2 hours are used up", out, "host still connected")
-    print(f"   allowance ran out after {left:.0f}s; host was disconnected {time.time() - t0 - left:.0f}s after that (scheduler runs each minute)")
+    late = time.time() - t0 - left
+    print(f"   allowance ran out after {left:.0f}s; host was disconnected {late:.1f}s after that")
+    check(S, "free", "the cut-off comes within 15 seconds of the allowance running out", out and late <= 15, f"{late:.1f}s")
     r = token(h, r2, True); check(S, "free", "no join pass after the allowance ran out", r.status_code == 403 and r.json().get("code") == "hosting_allowance_exhausted", r.text[:120])
-    r = stage(h, "open", newroom()); jj = r.json()
+    r = stage(h, "open", newroom(h)); jj = r.json()
     check(S, "free", "a new broadcast is refused until the next UTC month", r.status_code == 409 and jj.get("reason") in ("hosting_allowance_exhausted", "previous_broadcast_expiring", "another_broadcast_active"), r.text[:150])
     for _ in range(40):
         if (session(r2) or {}).get("ended_at"): break
         await asyncio.sleep(5)
-    r = stage(h, "open", newroom()); jj = r.json(); nm = (now().replace(day=1, hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=32)).replace(day=1)
+    r = stage(h, "open", newroom(h)); jj = r.json(); nm = (now().replace(day=1, hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=32)).replace(day=1)
     check(S, "free", "exhausted allowance names the reset time: first of next month 00:00 UTC", r.status_code == 409 and jj.get("reason") == "hosting_allowance_exhausted" and jj.get("resets_at", "")[:10] == nm.date().isoformat(), r.text[:150])
     u = user_rest(h, "POST", "/rest/v1/rpc/yaj_my_hosting_usage", {}).json()
     check(S, "free", "own usage readout shows exactly the 2-hour limit used", u.get("limit_seconds") == 7200 and u.get("remaining_seconds") == 0, u)
@@ -511,13 +521,13 @@ async def hosting_async(S, h, v):
     for plan in ("plus", "pro"):
         p = mk_user("host-" + plan); override(p, "live_hosting"); set_plan(p, plan)
         used_fill(p, HOURS[plan] * 3600 - 40, ago_hours=1)
-        rr = newroom(); r = stage(p, "open", rr); s = session(rr)
+        rr = newroom(p); r = stage(p, "open", rr); s = session(rr)
         left = (dt.datetime.fromisoformat(s["expires_at"]) - dt.datetime.fromisoformat(s["started_at"])).total_seconds() if s else -1
         check(S, plan, f"{HOURS[plan]}-hour monthly limit: only the last 40 seconds are reserved", r.status_code == 200 and 39 <= left <= 40, f"{r.text[:120]} {left}")
         stage(p, "end", rr)
         if plan == "pro":
             d = mk_user("host-down"); override(d, "live_hosting"); set_plan(d, "pro"); used_fill(d, 7300, ago_hours=1)
-            rd = newroom(); r = stage(d, "open", rd); sd = session(rd)
+            rd = newroom(d); r = stage(d, "open", rd); sd = session(rd)
             far = (dt.datetime.fromisoformat(sd["expires_at"]) - now()).total_seconds() if sd else -1
             set_plan(d, None)
             closed = False
@@ -537,6 +547,62 @@ async def hosting_async(S, h, v):
         check(S, "free", "closing a public live removes it from live discovery", r.status_code == 200 and st and st[0]["status"] == "ended", f"{r.text[:100]} {st}")
     else:
         check(S, "free", "public live fixture could be created", False, f"{ins.status_code} {ins.text[:150]}")
+    # --- podcast room ownership comes from the server record, not from who opens first
+    o = mk_user("host-owner"); override(o, "live_hosting")
+    pr = "pod_" + uuid.uuid4().hex[:16]; ROOMS.append(pr)
+    r = stage(o, "open", pr); check(S, "all", "a podcast room with no owner record cannot be opened on the ledger", r.status_code in (404, 409) and r.json().get("reason") == "room_not_found", r.text[:120])
+    r = stage(o, "register", pr); check(S, "all", "the creator registers the room", r.status_code == 200, r.text[:120])
+    r = stage(v, "register", pr); check(S, "all", "another account cannot register the same room", r.status_code == 403, r.text[:120])
+    r = stage(v, "open", pr); check(S, "all", "another account cannot open a registered room first (limit off for that account)", r.status_code == 403, r.text[:120])
+    r = stage(o, "register", "radio-" + str(uuid.uuid4()) + "-" + str(uuid.uuid4())); check(S, "all", "only podcast rooms can be registered", r.status_code == 400, r.text[:120])
+    er = "pod_" + uuid.uuid4().hex[:16]; ROOMS.append(er)
+    ins = user_rest(o, "POST", "/rest/v1/podcast_episodes", {"host_user_id": o["id"], "title": "selftest", "livekit_room": er, "status": "scheduled"})
+    if ins.ok:
+        r = stage(v, "open", er); check(S, "all", "a room created with an episode belongs to the episode's host only", r.status_code == 403, r.text[:120])
+        r = stage(o, "open", er); check(S, "free", "the episode's host opens it on the ledger", r.status_code == 200 and session(er) is not None, r.text[:150])
+        stage(o, "end", er)
+    else:
+        check(S, "all", "episode fixture could be created", False, f"{ins.status_code} {ins.text[:150]}")
+    # --- radio room with real clients
+    rh = mk_user("host-radio"); override(rh, "live_hosting")
+    st = user_rest(rh, "POST", "/rest/v1/radio_stations", {"owner_user_id": rh["id"], "name": "selftest station", "is_public": True}, {"Prefer": "return=representation"})
+    if st.ok:
+        sid = st.json()[0]["id"]; rroom = f"radio-{sid}-{uuid.uuid4()}"; ROOMS.append(rroom)
+        r = stage(v, "open", rroom); check(S, "all", "another account cannot open a station's live room", r.status_code == 403, r.text[:120])
+        r = stage(rh, "open", rroom); check(S, "free", "station owner opens a radio room on the ledger", r.status_code == 200 and session(rroom) is not None, r.text[:150])
+        a, b = token(rh, rroom, True), token(v, rroom, True)
+        check(S, "free", "radio: owner gets a host pass, a listener gets a pass", a.ok and a.json().get("role") == "host" and b.ok, f"{a.text[:100]} {b.text[:100]}")
+        ar, agone = await join(a); br, bgone = await join(b)
+        check(S, "free", "radio: host and listener are really connected", ar.isconnected() and br.isconnected(), "")
+        r = stage(rh, "end", rroom)
+        check(S, "free", "radio: ending disconnects both", r.status_code == 200 and await wait(agone, 20) and await wait(bgone, 20), r.text[:100])
+        check(S, "all", "radio: the listener was never charged", rows("broadcast_host_sessions", f"host_id=eq.{v['id']}") == [], "ledger rows")
+        delete("radio_stations", f"id=eq.{sid}")
+    else:
+        check(S, "free", "radio station fixture could be created", False, f"{st.status_code} {st.text[:150]}")
+    # --- Meet stage on the shared ledger
+    m = mk_user("host-meet"); override(m, "live_hosting"); mroom = f"meet_stage_{m['id']}"; ROOMS.append(mroom)
+    r = stage(v, "open", mroom); check(S, "all", "another account cannot open someone's Meet stage", r.status_code == 403, r.text[:120])
+    r = stage(m, "open", mroom); sm = session(mroom)
+    check(S, "free", "Meet stage is reserved on the same hosting ledger", r.status_code == 200 and sm is not None and sm["host_id"] == m["id"], r.text[:150])
+    a = token(m, mroom, True); b = token(v, mroom, False)
+    check(S, "free", "Meet stage passes are short while it is time-limited", a.ok and b.ok and jwt_ttl(a.json()["token"]) <= 61, f"{a.status_code} {b.status_code}")
+    ar, agone = await join(a)
+    r = stage(m, "end", mroom); check(S, "free", "ending the Meet stage disconnects the host", r.status_code == 200 and await wait(agone, 20), r.text[:100])
+    r = token(v, mroom); check(S, "free", "no pass for a Meet stage that is closing", r.status_code == 403, r.text[:120])
+    r = stage(m, "open", mroom); check(S, "free", "the stage cannot reopen while old passes could still exist", r.status_code == 409, r.text[:120])
+    for _ in range(40):
+        if (session(mroom) or {}).get("ended_at"): break
+        await asyncio.sleep(5)
+    r = stage(m, "open", mroom); check(S, "free", "after settlement the same host can open the Meet stage again, on the same monthly total", r.status_code == 200, r.text[:150])
+    stage(m, "end", mroom)
+    r = stage(v, "open", f"meet_stage_{v['id']}"); check(S, "all", "Meet stage of an account without the limit opens as before, nothing recorded", r.status_code == 200 and session(f"meet_stage_{v['id']}") is None, r.text[:120])
+    r = token(v, f"meet_stage_{v['id']}", True); check(S, "all", "Meet stage without the limit still gets a normal pass", r.ok and jwt_ttl(r.json()["token"]) > 600, r.text[:100])
+    # --- YAJ TV live is retired
+    yr = f"yajtv_{v['id'].replace('-', '')}_{int(time.time())}"
+    r = user_rest(v, "POST", "/rest/v1/yajtv_live_sessions", {"host_user_id": v["id"], "room": yr})
+    check(S, "all", "a YAJ TV live can no longer be started", r.status_code in (401, 403), f"{r.status_code} {r.text[:100]}")
+    r = token(v, yr, True); check(S, "all", "YAJ TV rooms get no join pass", r.status_code == 410 and r.json().get("code") == "feature_retired", r.text[:120])
     r = requests.post(f"{URL}/functions/v1/broadcast-expiry", headers=uh(h), json={}, timeout=30); check(S, "all", "member cannot call the expiry checker", r.status_code == 401, r.status_code)
     r = requests.post(f"{URL}/functions/v1/broadcast-expiry", headers=uh(None), json={}, timeout=30); check(S, "all", "signed-out caller cannot call the expiry checker", r.status_code == 401, r.status_code)
     for _ in range(40):
@@ -549,6 +615,252 @@ def hosting_suite():
     h, v = mk_user("host"), mk_user("viewer")
     override(h, "live_hosting", 60)
     asyncio.run(hosting_async("hosting", h, v))
+
+
+
+# ------------------------------------------------------------------ feed video captions
+def captions_suite():
+    """Needs YAJ_CAPTION_FIXTURES: a folder with speech.mp4 (English lines starting at 1.0s, 6.0s and 11.5s), silent.mp4, noise.mp4."""
+    S = "captions"; fx = os.environ.get("YAJ_CAPTION_FIXTURES", "/tmp/cap")
+    a, b, c = mk_user("cap-author"), mk_user("cap-viewer"), mk_user("cap-limit")
+    def put(u, name, data, owner=None):
+        r = requests.post(f"{URL}/storage/v1/object/media/posts/{(owner or u)['id']}/{name}", headers=uh(u, {"Content-Type": "video/mp4"}), data=data, timeout=120)
+        return r, f"{URL}/storage/v1/object/public/media/posts/{(owner or u)['id']}/{name}"
+    def post(u, url, kind="video"):
+        r = user_rest(u, "POST", "/rest/v1/posts", {"user_id": u["id"], "media_url": url, "media_type": kind, "caption": "selftest"}, {"Prefer": "return=representation"})
+        assert r.ok, r.text[:200]; return r.json()[0]["id"]
+    def cap(u, pid, lang, wait=True):
+        for _ in range(30):
+            r = fn(u, "yaj-video-captions", {"post_id": pid, "language": lang})
+            if r.status_code != 202 or not wait: return r
+            time.sleep(4)
+        return r
+    used = lambda u: len(rows("ai_usage_events", f"user_id=eq.{u['id']}&feature=eq.feed-video-captions&select=id"))
+    cached = lambda pid: {x["language"]: x["state"] for x in rows("feed_video_captions", f"post_id=eq.{pid}&select=language,state,media_hash")}
+    speech = open(f"{fx}/speech.mp4", "rb").read()
+    r, speech_url = put(a, "speech.mp4", speech); assert r.ok, r.text[:200]
+    r, silent_url = put(a, "silent.mp4", open(f"{fx}/silent.mp4", "rb").read()); assert r.ok
+    pid = post(a, speech_url)
+    # --- sign-in and input
+    r = requests.post(f"{URL}/functions/v1/yaj-video-captions", headers={"apikey": PUB}, json={"post_id": pid, "language": "es"}, timeout=30)
+    check(S, "all", "signed-out caller is refused", r.status_code == 401, r.status_code)
+    r = fn(None, "yaj-video-captions", {"post_id": pid, "language": "es"}); check(S, "all", "public key alone is refused", r.status_code == 401, r.status_code)
+    for bad in ("../etc", "es; drop", "", "english", 5):
+        r = fn(b, "yaj-video-captions", {"post_id": pid, "language": bad})
+        if r.status_code != 400: break
+    check(S, "all", "invalid languages are refused before any work", r.status_code == 400, f"{bad} {r.status_code}")
+    r = fn(b, "yaj-video-captions", {"post_id": str(uuid.uuid4()), "language": "es"}); check(S, "all", "unknown post is refused", r.status_code == 404, r.status_code)
+    img = post(a, speech_url, "image"); r = fn(b, "yaj-video-captions", {"post_id": img, "language": "es"}); check(S, "all", "a post that is not a video is refused", r.status_code == 404, r.status_code)
+    check(S, "all", "refusals cost nothing", used(b) == 0 and cached(pid) == {}, f"{used(b)} {cached(pid)}")
+    # --- real English speech -> Spanish, timed
+    t0 = time.time(); r = cap(b, pid, "es"); j = r.json() if r.ok else {}
+    cues = j.get("cues") or []
+    check(S, "free", "English video returns Spanish captions", r.status_code == 200 and j.get("translated") is True and j.get("source_language", "").startswith("en") and len(cues) >= 3, r.text[:300])
+    starts = [x["start"] for x in cues]
+    near = lambda t: any(abs(s - t) <= 1.0 for s in starts)
+    check(S, "free", "caption times match when each line is really spoken (1.0s, 6.0s, 11.5s, within 1s)", near(1.0) and near(6.0) and near(11.5) and all(x["end"] <= 17 for x in cues), starts)
+    text = " ".join(x["text"] for x in cues).lower()
+    check(S, "free", "caption text is Spanish", any(w in text for w in ("guitarra", "gracias", "bienvenid", "hola")) and "welcome" not in text, text[:200])
+    print(f"   first generation took {time.time() - t0:.1f}s; starts={starts}")
+    check(S, "free", "one generation each for the speech and the translation is counted", used(b) == 2, used(b))
+    check(S, "all", "captions do not touch the voice allowance", rows("ai_voice_usage", f"user_id=eq.{b['id']}&select=id") == [], "voice rows")
+    # --- cache
+    t0 = time.time(); r = cap(a, pid, "es", wait=False); dtm = time.time() - t0
+    check(S, "free", "another member gets the stored captions without a new AI request", r.status_code == 200 and r.json().get("cues") == cues and used(a) == 0 and used(b) == 2, f"{r.status_code} {used(a)} {dtm:.1f}s")
+    r = cap(b, pid, "en", wait=False); j2 = r.json() if r.ok else {}
+    en = " ".join(x["text"] for x in j2.get("cues") or []).lower()
+    check(S, "free", "same language returns the original lines with the same timing and no translation request", r.status_code == 200 and j2.get("translated") is False and [x["start"] for x in j2["cues"]] == starts and "guitar" in en and used(b) == 2 and "en" not in cached(pid), f"{r.text[:200]} {cached(pid)}")
+    before = used(a) + used(b)
+    rs = parallel([lambda: cap(a, pid, "fr"), lambda: cap(b, pid, "fr")])
+    okfr = all(getattr(x, "status_code", 0) == 200 for x in rs) and rs[0].json().get("cues") == rs[1].json().get("cues")
+    check(S, "free", "two members asking at once cause a single generation", okfr and used(a) + used(b) == before + 1, f"{[getattr(x, 'status_code', x) for x in rs]} {used(a) + used(b) - before}")
+    # --- silent video
+    sp = post(a, silent_url); r = cap(b, sp, "es"); n = used(b)
+    check(S, "free", "silent video: no speech, no invented lines", r.status_code == 200 and r.json().get("cues") == [], r.text[:200])
+    r = cap(b, sp, "fr", wait=False); check(S, "free", "silent video is remembered (no repeat request)", r.status_code == 200 and r.json().get("cues") == [] and used(b) == n, f"{r.status_code} {used(b)} {n}")
+    # --- the post's video is replaced
+    patch("posts", f"id=eq.{pid}", {"media_url": silent_url})
+    r = cap(b, pid, "es", wait=False); check(S, "free", "after the video is replaced, old captions are not shown", r.status_code == 200 and r.json().get("cues") == [], r.text[:200])
+    # --- editable URL cannot point elsewhere
+    r0, other_url = put(b, "other.mp4", speech)
+    bads = [other_url, f"{URL}/functions/v1/r2-download?key={a['id']}/x.mp4", f"{URL}/functions/v1/r2-download?key=legal/{b['id']}/x.pdf", "https://example.com/v.mp4",
+            f"{URL}/storage/v1/object/public/media/resumes/{a['id']}/x.mp4", speech_url + "?x=1", f"{URL}/storage/v1/object/public/media/posts/{a['id']}/../{b['id']}/other.mp4",
+            f"{URL}/storage/v1/object/public/private-resumes/posts/{a['id']}/x.mp4"]
+    n0 = used(b); res = []
+    for bad in bads:
+        patch("posts", f"id=eq.{pid}", {"media_url": bad}); r = cap(b, pid, "es", wait=False); res.append((r.status_code, (r.json() or {}).get("code")))
+    check(S, "all", "a post URL pointing at another account's file, R2, a private bucket or another site is refused untouched", all(x == (422, "unsupported_source") for x in res) and used(b) == n0, res)
+    r1, _ = put(b, "sneak.mp4", speech, owner=a)
+    check(S, "all", "a member cannot place a file in another member's post folder", not r1.ok, r1.status_code)
+    # --- bounds
+    r, junk_url = put(a, "junk.mp4", os.urandom(4096)); jp = post(a, junk_url)
+    r = cap(b, jp, "es", wait=False); check(S, "all", "a file that is not a readable video gets a clear refusal", r.status_code == 422 and r.json().get("code") == "unsupported_format", r.text[:200])
+    r, big_url = put(a, "big.mp4", os.urandom(14_500_000)); bp = post(a, big_url)
+    d = mk_user("cap-big"); r = cap(d, bp, "es", wait=False); n1 = used(d)
+    check(S, "all", "a video over 14 MB gets a clear friendly refusal", r.status_code == 413 and r.json().get("code") == "too_large" and "too large" in r.json().get("error", ""), r.text[:200])
+    r = cap(a, bp, "fr", wait=False); check(S, "all", "the refusal is remembered: no second download or charge", r.status_code == 413 and used(a) <= 1 and used(d) == n1 == 1, f"{r.status_code} {used(a)} {n1}")
+    # --- hourly budget
+    insert("ai_usage_events", [{"user_id": c["id"], "feature": "feed-video-captions"} for _ in range(6)])
+    patch("posts", f"id=eq.{pid}", {"media_url": speech_url})
+    r = cap(c, pid, "de", wait=False); check(S, "all", "hourly generation budget refuses new work with a clear message", r.status_code == 429 and r.json().get("code") == "caption_limit" and "de" not in cached(pid), r.text[:200])
+    r = cap(c, pid, "es", wait=False); check(S, "all", "a member over the budget can still read stored captions", r.status_code == 200 and len(r.json().get("cues") or []) >= 3, r.text[:120])
+    for u in (a, b):
+        for name in ("speech.mp4", "silent.mp4", "junk.mp4", "big.mp4", "other.mp4", "sneak.mp4"):
+            svc("DELETE", f"/storage/v1/object/media/posts/{u['id']}/{name}")
+    for u in (a, b, c): delete("posts", f"user_id=eq.{u['id']}")
+    check(S, "all", "stored captions are removed with their post", rows("feed_video_captions", f"post_id=in.({pid},{sp},{jp},{bp})&select=post_id") == [], "rows remain")
+
+
+# ------------------------------------------------------------------ station limit (per-account override, real inserts)
+def stations_suite():
+    S = "stations"
+    mk = lambda u, n: user_rest(u, "POST", "/rest/v1/radio_stations", {"owner_user_id": u["id"], "name": f"selftest {n}"}, {"Prefer": "return=representation"})
+    g = mk_user("st-grand"); r = mk(g, "old")
+    check(S, "free", "limit off for members: a Free account creates a station as before", r.status_code == 201, f"{r.status_code} {r.text[:150]}")
+    old = r.json()[0]["id"] if r.ok else None
+    override(g, "radio_station_count")
+    r = mk(g, "new"); check(S, "free", "Free limit is 0: a new station is refused with the limit named", r.status_code >= 400 and "radio_station_limit_reached" in r.text, f"{r.status_code} {r.text[:200]}")
+    left = rows("radio_stations", f"owner_user_id=eq.{g['id']}&select=id")
+    check(S, "free", "the station that existed before the limit is kept", [x["id"] for x in left] == [old], left)
+    r = user_rest(g, "PATCH", f"/rest/v1/radio_stations?id=eq.{old}", {"name": "selftest renamed"}, {"Prefer": "return=representation"})
+    check(S, "free", "the existing station can still be edited", r.ok and r.json() and r.json()[0]["name"] == "selftest renamed", f"{r.status_code} {r.text[:120]}")
+    cap = user_rest(g, "POST", "/rest/v1/rpc/yaj_my_station_capacity", {}).json()
+    check(S, "free", "own readout shows the Free limit and that no place is left", cap.get("max_stations") == 0 and cap.get("allowed") is False and cap.get("used_stations") == 1, cap)
+    for plan, lim in (("plus", 1), ("pro", 3)):
+        u = mk_user("st-" + plan); override(u, "radio_station_count"); set_plan(u, plan)
+        codes = [mk(u, i).status_code for i in range(lim)]
+        check(S, plan, f"{plan.capitalize()} creates exactly {lim} station(s)", codes == [201] * lim, codes)
+        r = mk(u, "over"); check(S, plan, f"station {lim + 1} is refused", r.status_code >= 400 and "radio_station_limit_reached" in r.text, f"{r.status_code} {r.text[:150]}")
+        if plan == "pro":
+            res = parallel([lambda: mk(u, "race") for _ in range(4)])
+            n = len(rows("radio_stations", f"owner_user_id=eq.{u['id']}&select=id"))
+            check(S, plan, "simultaneous attempts cannot pass the limit", n == 3, n)
+            set_plan(u, None)
+            n2 = len(rows("radio_stations", f"owner_user_id=eq.{u['id']}&select=id"))
+            r = mk(u, "after"); check(S, "free", "after the plan ends, stations are kept and no new one is allowed", n2 == 3 and r.status_code >= 400, f"{n2} {r.status_code}")
+    c = mk_user("st-ctl"); codes = [mk(c, i).status_code for i in range(2)]
+    check(S, "all", "an account without the test override is not limited (switch stays off)", codes == [201, 201], codes)
+    r = requests.post(f"{URL}/rest/v1/membership_enforcement_overrides", headers=uh(c), json={"user_id": c["id"], "feature": "radio_station_count", "expires_at": iso(now())}, timeout=30)
+    check(S, "all", "a member cannot give themselves or remove an override", r.status_code in (401, 403, 404), r.status_code)
+    sw = rows("membership_enforcement", "feature=eq.radio_station_count")
+    check(S, "all", "the station switch for members is still off", sw and sw[0]["enforced"] is False, sw)
+    for u in USERS: delete("radio_stations", f"owner_user_id=eq.{u}&name=like.selftest*")
+
+
+# ------------------------------------------------------------------ YAJ Buddy: audio in chat and image generation
+def buddy_suite():
+    S = "buddy"
+    u = mk_user("buddy"); override(u, "ai_voice")
+    def say(seconds, fmt="wav"):
+        part = {"type": "input_audio", "input_audio": {"data": base64.b64encode(wav(seconds)).decode(), "format": fmt}}
+        return fn(u, "ask-yaj", {"messages": [{"role": "user", "content": [{"type": "text", "text": "Reply with the single word ok."}, part]}]})
+    used = lambda: sum((x["actual_seconds"] if x["actual_seconds"] is not None else x["reserved_seconds"]) for x in rows("ai_voice_usage", f"user_id=eq.{u['id']}"))
+    for plan, lim in (("free", 300), ("plus", 3600), ("pro", 10800)):
+        set_plan(u, None if plan == "free" else plan); delete("ai_voice_usage", f"user_id=eq.{u['id']}")
+        left = lim - 2
+        while left > 0:
+            n = min(left, 1800); left -= n
+            insert("ai_voice_usage", {"user_id": u["id"], "source": "transcribe", "reserved_seconds": n, "actual_seconds": n, "settled_at": iso(now())})
+        r = say(3); j = r.json() if "json" in r.headers.get("content-type", "") else {}
+        check(S, plan, "chat audio: a 3-second clip with 2 seconds left is refused before any AI call", r.status_code == 429 and j.get("limit") == lim and j.get("requested") == 3 and used() == lim - 2, r.text[:200])
+    set_plan(u, None); delete("ai_voice_usage", f"user_id=eq.{u['id']}")
+    insert("ai_voice_usage", {"user_id": u["id"], "source": "transcribe", "reserved_seconds": 294, "actual_seconds": 294, "settled_at": iso(now())})
+    r = say(3, "mp3"); check(S, "free", "chat audio that cannot be measured is refused and costs nothing", r.status_code == 415 and used() == 294, f"{r.status_code} {used()}")
+    r = say(4); ok = r.status_code == 200; r.close()
+    check(S, "free", "chat audio within the allowance is answered", ok, f"{r.status_code}")
+    time.sleep(1.5)
+    check(S, "free", "the measured 4 seconds are counted once", used() == 298, used())
+    kinds = {x["source"] for x in rows("ai_voice_usage", f"user_id=eq.{u['id']}&order=created_at.desc&limit=1")}
+    check(S, "free", "the charge is recorded as chat audio", kinds == {"chat-audio"}, kinds)
+    r = say(3); check(S, "free", "the next clip that does not fit is refused", r.status_code == 429 and used() == 298, f"{r.status_code} {used()}")
+    c = mk_user("buddy-ctl")
+    insert("ai_voice_usage", {"user_id": c["id"], "source": "transcribe", "reserved_seconds": 300, "actual_seconds": 300, "settled_at": iso(now())})
+    part = {"type": "input_audio", "input_audio": {"data": base64.b64encode(os.urandom(64)).decode(), "format": "mp3"}}
+    r = fn(c, "ask-yaj", {"messages": [{"role": "user", "content": [part]}]}); code = r.status_code; r.close()
+    check(S, "all", "an account without the test override is not held to the voice limit (limit off for members)", code not in (415, 429), code)
+    # image generation: one real image each for Plus and Pro, then the refusal past the limit
+    i = mk_user("buddy-img"); override(i, "ai_requests")
+    for plan, lim in (("plus", 30), ("pro", 100)):
+        set_plan(i, plan); delete("ai_usage_events", f"user_id=eq.{i['id']}")
+        fill_ai(i, "yaj-image", lim - 1)
+        r = fn(i, "yaj-image", {"prompt": "A small solid blue circle on a white background."}); j = r.json() if "json" in r.headers.get("content-type", "") else {}
+        got = any(isinstance(v, str) and (v.startswith("data:image") or v.startswith("http")) and len(v) > 100 for v in j.values()) or any(isinstance(v, list) and v for v in j.values())
+        check(S, plan, f"image {lim} of the month is generated for real", r.status_code == 200 and got, f"{r.status_code} {str(j)[:150]}")
+        n = len(rows("ai_usage_events", f"user_id=eq.{i['id']}&feature=eq.yaj-image&select=id"))
+        check(S, plan, f"the counter shows exactly {lim} used", n == lim, n)
+        r = fn(i, "yaj-image", {"prompt": "A small solid blue circle on a white background."}); j = r.json() if "json" in r.headers.get("content-type", "") else {}
+        n2 = len(rows("ai_usage_events", f"user_id=eq.{i['id']}&feature=eq.yaj-image&select=id"))
+        check(S, plan, f"image {lim + 1} is refused and not counted", r.status_code == 429 and j.get("limit") == lim and n2 == lim, f"{r.status_code} {n2}")
+
+
+# ------------------------------------------------------------------ teen daily limit when reading
+def teenread_suite():
+    S = "teenread"
+    t, p, adult = mk_user("tr-teen"), mk_user("tr-parent"), mk_user("tr-adult")
+    dob = (now() - dt.timedelta(days=365 * 15)).date().isoformat()
+    for u, band in ((t, "teen"), (adult, "adult"), (p, "adult")):
+        delete("account_safety_policies", f"user_id=eq.{u['id']}")
+        insert("account_safety_policies", {"user_id": u["id"], "age_band": band, "date_of_birth": dob if band == "teen" else "1990-01-01", "youth_mode": band == "teen",
+                                            **({"parent_account_id": p["id"]} if band == "teen" else {})})
+    r = user_rest(adult, "POST", "/rest/v1/posts", {"user_id": adult["id"], "caption": "selftest read"}, {"Prefer": "return=representation"}); assert r.ok, r.text[:200]
+    pid = r.json()[0]["id"]
+    r = user_rest(adult, "POST", "/rest/v1/post_comments", {"post_id": pid, "user_id": adult["id"], "content": "selftest"}); assert r.ok, r.text[:200]
+    read = lambda u, table="posts", q=None: (lambda x: len(x.json()) if x.ok else f"{x.status_code} {x.text[:100]}")(user_rest(u, "GET", f"/rest/v1/{table}?{q or 'id=eq.' + pid}&select=id") if u != "anon" else requests.get(f"{URL}/rest/v1/{table}?{q or 'id=eq.' + pid}&select=id", headers={"apikey": PUB}, timeout=30))
+    tick = lambda: user_rest(t, "POST", "/rest/v1/rpc/yaj_social_usage", {"p_reserve": True}).json()
+    today = now().date().isoformat()
+    check(S, "all", "teen whose viewing is not being counted by the server gets no feed posts", read(t) == 0, read(t))
+    check(S, "all", "…and no comments", read(t, "post_comments", f"post_id=eq.{pid}") == 0, read(t, "post_comments", f"post_id=eq.{pid}"))
+    u1 = tick()
+    check(S, "all", "once the server timer counts the visit, the teen can read the feed", u1.get("allowed") is True and read(t) == 1 and read(t, "post_comments", f"post_id=eq.{pid}") == 1, f"{u1} {read(t)}")
+    check(S, "all", "viewing time is recorded by the server (1 minute)", u1.get("used") == 1, u1)
+    delete("social_usage_minutes", f"user_id=eq.{t['id']}")
+    insert("social_usage_minutes", {"user_id": t["id"], "minute_start": iso((now() - dt.timedelta(minutes=5)).replace(second=0, microsecond=0))})
+    check(S, "all", "reading stops again when the timer has not run for a few minutes (it cannot be skipped)", read(t) == 0, read(t))
+    r = user_rest(t, "POST", "/rest/v1/posts", {"user_id": t["id"], "caption": "selftest own"}, {"Prefer": "return=representation"}); own = r.json()[0]["id"] if r.ok else None
+    delete("social_usage_minutes", f"user_id=eq.{t['id']}")
+    insert("social_usage_baseline", {"user_id": t["id"], "usage_date": today, "minutes": 120})
+    u2 = tick()
+    check(S, "all", "with the 120 minutes used up the timer no longer admits the teen", u2.get("allowed") is False and u2.get("used") == 120, u2)
+    check(S, "all", "exhausted limit: feed posts and comments are refused to the signed-in teen", read(t) == 0 and read(t, "post_comments", f"post_id=eq.{pid}") == 0, f"{read(t)}")
+    check(S, "all", "exhausted limit: the teen still sees their own post", own is not None and read(t, "posts", f"id=eq.{own}") == 1, own)
+    check(S, "all", "exhausted limit: account safety settings stay readable", read(t, "account_safety_policies", f"user_id=eq.{t['id']}") == 1, read(t, "account_safety_policies", f"user_id=eq.{t['id']}"))
+    r = user_rest(t, "POST", "/rest/v1/support_tickets", {"user_id": t["id"], "subject": "selftest", "message": "selftest", "category": "other"})
+    check(S, "all", "exhausted limit: a support request can still be sent", r.status_code in (201, 400), f"{r.status_code} {r.text[:150]}")
+    check(S, "all", "adult reads the same post normally", read(adult) == 1, read(adult))
+    check(S, "all", "parent reads the same post normally", read(p) == 1, read(p))
+    check(S, "all", "signed-out visitors still see public posts (known limit: a signed-out teen is not covered)", read("anon") == 1, read("anon"))
+    r = user_rest(p, "PATCH", f"/rest/v1/account_safety_policies?user_id=eq.{t['id']}", {"daily_social_limit_minutes": 150}, {"Prefer": "return=representation"})
+    check(S, "all", "parent grants 30 more minutes", r.ok and r.json() and r.json()[0]["daily_social_limit_minutes"] == 150, f"{r.status_code} {r.text[:150]}")
+    u3 = tick()
+    check(S, "all", "after the parent's extension the teen can read again", u3.get("allowed") is True and u3.get("limit") == 150 and read(t) == 1, f"{u3} {read(t)}")
+    r = user_rest(t, "PATCH", f"/rest/v1/account_safety_policies?user_id=eq.{t['id']}", {"daily_social_limit_minutes": 900}, {"Prefer": "return=representation"})
+    lim = rows("account_safety_policies", f"user_id=eq.{t['id']}&select=daily_social_limit_minutes")[0]["daily_social_limit_minutes"]
+    check(S, "all", "the teen cannot extend their own limit", lim == 150, lim)
+    delete("support_tickets", f"user_id=eq.{t['id']}")
+
+
+# ------------------------------------------------------------------ full storage: clear refusal, no bypass, delete and shrink still work
+def storagefull_suite():
+    S = "storagefull"
+    u = mk_user("full"); override(u, "storage_bytes")
+    name = f"avatars/{u['id']}/keep.bin"
+    r = cloud_put(u, name, 20_000); assert r.ok, r.text[:200]
+    prefill(u, 499_990_000 - 20_000)
+    r = cloud_put(u, f"avatars/{u['id']}/a.bin", 20_000)
+    check(S, "free", "direct upload past the limit is refused by the backend", r.status_code >= 400 and "P0001" in r.text, f"{r.status_code} {r.text[:150]}")
+    use = user_rest(u, "POST", "/rest/v1/rpc/yaj_my_extended_usage", {}).json().get("storage", {})
+    check(S, "free", "the account's own readout lets the app tell this refusal is the storage limit", use.get("recorded_bytes", 0) + 20_000 > use.get("limit_bytes", 1e18) and use.get("recorded_bytes", 0) <= use.get("limit_bytes", 0), use)
+    key = f"{u['id']}/selftest/a.bin"
+    for label, r in (("upload through the app's file service", fn(u, "r2-upload", headers={"x-upload-key": key, "x-upload-content-type": "application/octet-stream", "Content-Type": "application/octet-stream"}, data=os.urandom(20_000))),
+                     ("upload link request", presign(u, key, 20_000))):
+        j = r.json() if "json" in r.headers.get("content-type", "") else {}
+        check(S, "free", f"{label}: refused with the storage code and a clear message to free up space", r.status_code == 413 and j.get("code") == "storage_allowance_exceeded" and "Delete files" in j.get("error", "") and "upgrade" not in j.get("error", "").lower(), r.text[:200])
+    check(S, "free", "refusals leave nothing behind (no file, no reservation)", ledger(key) is None and "a.bin" not in cloud_names(u, f"avatars/{u['id']}"), f"{ledger(key)}")
+    r = cloud_put(u, name, 5_000, upsert=True); check(S, "free", "replacing a file with a smaller one still works when full", r.ok, f"{r.status_code} {r.text[:120]}")
+    r = cloud_put(u, name, 60_000, upsert=True); check(S, "free", "replacing it with a larger one is refused", not r.ok, r.status_code)
+    r = requests.delete(f"{URL}/storage/v1/object/media/{name}", headers=uh(u), timeout=60); check(S, "free", "deleting still works when full", r.ok and "keep.bin" not in cloud_names(u, f"avatars/{u['id']}"), f"{r.status_code} {r.text[:100]}")
+    r = cloud_put(u, f"avatars/{u['id']}/b.bin", 15_000); check(S, "free", "after freeing space the same upload goes through", r.ok, f"{r.status_code} {r.text[:120]}")
+    svc("DELETE", f"/storage/v1/object/media/avatars/{u['id']}/b.bin")
 
 
 # ------------------------------------------------------------------ cleanup
@@ -565,7 +877,7 @@ def cleanup():
                            ("storage_usage_objects", "user_id"), ("social_usage_minutes", "user_id"), ("social_usage_baseline", "user_id"), ("likes", "user_id"),
                            ("post_comments", "user_id"), ("posts", "user_id"), ("messages", "sender_id"), ("conversation_participants", "user_id"), ("conversations", "created_by"),
                            ("broadcast_host_sessions", "host_id"), ("live_stage_grants", "user_id"), ("live_stage_sessions", "host_user_id"), ("circle_live_sessions", "host_user_id"),
-                           ("notifications", "user_id"), ("account_safety_policies", "user_id")):
+                           ("notifications", "user_id"), ("account_safety_policies", "user_id"), ("radio_stations", "owner_user_id"), ("podcast_episodes", "host_user_id"), ("podcast_room_owners", "host_user_id"), ("support_tickets", "user_id")):
                 delete(t, f"{col}=eq.{uid}")
         except Exception as e:
             print("cleanup problem (rows)", type(e).__name__, flush=True)
@@ -576,7 +888,7 @@ def cleanup():
 
 
 if __name__ == "__main__":
-    suites = {"storage": storage_suite, "ai": ai_suite, "voice": voice_suite, "teen": teen_suite, "pro": pro_suite, "hosting": hosting_suite}
+    suites = {"storage": storage_suite, "ai": ai_suite, "voice": voice_suite, "teen": teen_suite, "pro": pro_suite, "hosting": hosting_suite, "captions": captions_suite, "stations": stations_suite, "buddy": buddy_suite, "teenread": teenread_suite, "storagefull": storagefull_suite}
     want = [a for a in sys.argv[1:] if a in suites] or list(suites)
     try:
         for name in want:

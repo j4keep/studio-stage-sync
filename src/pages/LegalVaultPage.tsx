@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { uploadErrorMessage } from "@/lib/storage-quota";
 
 // Built-in template documents artists can download
 const TEMPLATES = [
@@ -306,7 +307,7 @@ const LegalVaultPage = () => {
         }
       );
       const result = await response.json();
-      if (!result.success) throw new Error(result.error);
+      if (!result.success) throw new Error(uploadErrorMessage(result, "Upload failed"));
 
       // Save metadata
       const { error } = await supabase.from("legal_documents").insert({

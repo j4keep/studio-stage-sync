@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-export type StageAction = "open" | "request" | "screen" | "unscreen" | "admit" | "decline" | "revoke" | "end";
+export type StageAction = "register" | "open" | "request" | "screen" | "unscreen" | "admit" | "decline" | "revoke" | "end";
 export type StageResult = { ok: boolean; reason?: string; applied?: boolean };
 
 /**

@@ -20,13 +20,14 @@ Deno.serve(async (req) => {
   if (!url || !api || !secret) return new Response("Unavailable", { status: 503 });
   const lk = new RoomServiceClient(url.replace(/^ws/, "http"), api, secret);
 
+  const pass = async () => {
   // A plan that ended or was downgraded shortens what is still open.
   const clamp = await db.rpc("yaj_broadcast_clamp_expiry");
   const { data, error } = await db.from("broadcast_host_sessions")
     .select("id,host_id,room,started_at,expires_at,closing_at,host_absent_at").is("ended_at", null).limit(200);
-  if (error) return new Response("Unavailable", { status: 503 });
+  if (error) return null;
 
-  let closing = 0, closed = 0, failed = 0, open = 0;
+  let closing = 0, closed = 0, failed = 0, open = 0; let soonest: number | null = null;
   for (const s of data ?? []) {
     try {
       const now = Date.now();
@@ -48,7 +49,7 @@ Deno.serve(async (req) => {
         } else if (now - Date.parse(s.host_absent_at) >= HOST_ABSENT_MS) {
           due = true;
         }
-        if (!due) { open++; continue; }
+        if (!due) { open++; const e = Date.parse(s.expires_at); if (soonest === null || e < soonest) soonest = e; continue; }
       }
       const end = await db.rpc("yaj_begin_broadcast_close", { p_host: s.host_id, p_room: s.room });
       if (end.error || !end.data?.ok) throw new Error("close failed");
@@ -62,5 +63,30 @@ Deno.serve(async (req) => {
       failed++;
     }
   }
-  return Response.json({ open, closing, closed, failed, shortened: clamp.error ? null : clamp.data }, { status: failed || clamp.error ? 503 : 200 });
+  return { open, closing, closed, failed, soonest, shortened: clamp.error ? null : clamp.data, ok: !(failed || clamp.error) };
+  };
+
+  const first = await pass();
+  if (!first) return new Response("Unavailable", { status: 503 });
+  // Between two scheduled runs: close a broadcast at the moment its time runs out instead of up to a minute later,
+  // and keep deleting rooms that are closing so a late join pass is removed within seconds. Runs only while a
+  // broadcast is open, so it adds nothing when the app is idle.
+  if (first.open + first.closing > 0) {
+    const follow = (async () => {
+      const until = Date.now() + 56_000;
+      let next = first.soonest;
+      while (Date.now() < until) {
+        const wait = next !== null && next - Date.now() < 5_000 ? Math.max(next - Date.now() + 250, 250) : 5_000;
+        if (Date.now() + wait >= until) break;
+        await new Promise((r) => setTimeout(r, wait));
+        const again = await pass().catch(() => null);
+        if (!again || again.open + again.closing === 0) break;
+        next = again.soonest;
+      }
+    })();
+    const rt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(follow); else follow.catch(() => {});
+  }
+  const { ok, soonest: _s, ...counts } = first;
+  return Response.json(counts, { status: ok ? 200 : 503 });
 });

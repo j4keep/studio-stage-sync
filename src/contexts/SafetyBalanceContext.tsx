@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -58,6 +59,8 @@ type SafetyContextValue = {
   listLinkedTeens: () => Promise<AccountSafetyPolicy[]>;
   updateTeenPolicy: (teenUserId: string, patch: Partial<AccountSafetyPolicy>) => Promise<AccountSafetyPolicy | null>;
   usageUnavailable: boolean;
+  /** False until the backend has confirmed this visit's viewing time; a teen's social screens wait for it. */
+  usageReady: boolean;
   continuousMinutes: number;
   showContinuousReminder: boolean;
   dismissReminder: () => void;
@@ -113,6 +116,9 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const tickRef = useRef<number | null>(null);
   const [usageUnavailable, setUsageUnavailable] = useState(false);
+  const [usageReady, setUsageReady] = useState(false);
+  const lastUsageSyncRef = useRef(0);
+  const queryClient = useQueryClient();
   const continuousRef = useRef(0);
   const [continuousMinutes, setContinuousMinutes] = useState(0);
   const [reminderDismissedAt, setReminderDismissedAt] = useState(0);
@@ -309,6 +315,12 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
         const { data, error } = await (supabase as any).rpc("yaj_social_usage", { p_reserve: true });
         if (error || !data || typeof data.used !== "number") throw new Error("Usage unavailable");
         if (!active) return;
+        // The backend only serves a teen's social content while this timer is running. After a pause (first visit,
+        // or the app was in the background) anything fetched meanwhile came back empty, so load it again.
+        const resumed = Date.now() - lastUsageSyncRef.current > 150_000;
+        lastUsageSyncRef.current = Date.now();
+        setUsageReady(true);
+        if (resumed && policy.age_band === "teen") void queryClient.invalidateQueries();
         setUsageUnavailable(false);
         setPolicy(prev => prev?.user_id === user.id ? {...prev, social_minutes_used_today:data.used, social_usage_date:data.usage_date, daily_social_limit_minutes:data.limit} : prev);
       } catch {
@@ -330,7 +342,9 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
       if (tickRef.current) window.clearInterval(tickRef.current);
       tickRef.current = null;
     };
-  }, [user, policy?.user_id, location.pathname]);
+  }, [user, policy?.user_id, policy?.age_band, location.pathname, queryClient]);
+
+  useEffect(() => { setUsageReady(false); lastUsageSyncRef.current = 0; }, [user?.id]);
 
   const showContinuousReminder = useMemo(() => {
     const interval = policy?.continuous_reminder_minutes;
@@ -368,6 +382,7 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
       listLinkedTeens,
       updateTeenPolicy,
       usageUnavailable,
+      usageReady,
       continuousMinutes,
       showContinuousReminder,
       dismissReminder,
@@ -390,6 +405,7 @@ export function SafetyBalanceProvider({ children }: { children: ReactNode }) {
       listLinkedTeens,
       updateTeenPolicy,
       usageUnavailable,
+      usageReady,
       continuousMinutes,
       showContinuousReminder,
       dismissReminder,

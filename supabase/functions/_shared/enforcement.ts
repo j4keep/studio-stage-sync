@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
  * It exists so a limit can be exercised on one temporary test account while the limit is off for every member.
  * Any failure reads as "no override", so it can never switch a limit on by accident.
  */
-export type OverrideFeature = "storage_bytes" | "live_hosting" | "ai_requests" | "ai_voice" | "teen_social_limit";
+export type OverrideFeature = "storage_bytes" | "live_hosting" | "ai_requests" | "ai_voice" | "teen_social_limit" | "radio_station_count";
 
 export async function overrideOn(userId: string | null | undefined, feature: OverrideFeature): Promise<boolean> {
   if (!userId) return false;

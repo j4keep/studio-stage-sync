@@ -1,0 +1,2 @@
+COMMENT ON TABLE public.feed_video_captions IS 'Service-only cache of timed feed video captions. language=''original'' holds {language, cues} from real speech recognition (or {unsupported: reason} for a file that can never be captioned); other languages hold the translated cue array. Read access is re-checked against the post on every request.';
+CREATE INDEX IF NOT EXISTS ai_usage_events_user_feature_created_idx ON public.ai_usage_events (user_id, feature, created_at DESC);

@@ -1,8 +1,11 @@
 import { supabase } from '@/integrations/supabase/client';
+import { STORAGE_FULL_CODE, STORAGE_FULL_MESSAGE, notifyStorageFull } from '@/lib/storage-quota';
 
 type R2Response<T = any> = {
   success: boolean;
   error?: string;
+  /** Set when the backend refused for a stated reason, such as a full storage allowance. */
+  code?: string;
   data?: T;
 };
 
@@ -131,17 +134,21 @@ export async function uploadToR2(
   if (uploadFile.size <= proxyLimit) {
     const proxied = await uploadViaEdgeStream(uploadFile, key, contentType, options, proxyTimeout);
     if (proxied.success) return proxied;
+    // A full storage allowance is final: never try the other upload route for it.
+    if (proxied.code === STORAGE_FULL_CODE) { notifyStorageFull(); return proxied; }
     console.warn("[R2 Upload] Edge proxy failed:", proxied.error);
   }
 
   // 2) Presigned PUT fallback
-  return uploadViaPresignedPut(
+  const direct = await uploadViaPresignedPut(
     uploadFile,
     key,
     contentType,
     options,
     isReplay ? REPLAY_PUT_TIMEOUT_MS : PUT_TIMEOUT_MS,
   );
+  if (direct.code === STORAGE_FULL_CODE) notifyStorageFull();
+  return direct;
 }
 
 /** Streaming body through r2-upload (same path as podcast upload). */
@@ -175,6 +182,7 @@ async function uploadViaEdgeStream(
     console.log("[R2 Upload] Edge stream response:", response.status, data);
 
     if (!response.ok || !data?.success) {
+      if (data?.code === STORAGE_FULL_CODE) return { success: false, code: STORAGE_FULL_CODE, error: STORAGE_FULL_MESSAGE };
       return {
         success: false,
         error: data?.error || `Upload failed (${response.status})`,
@@ -215,7 +223,7 @@ async function uploadViaPresignedPut(
     const presignController = new AbortController();
     const presignTimer = window.setTimeout(() => presignController.abort(), PRESIGN_TIMEOUT_MS);
 
-    let presignData: { success?: boolean; url?: string; error?: string } | null = null;
+    let presignData: { success?: boolean; url?: string; error?: string; code?: string } | null = null;
     try {
       const presignRes = await fetch(`${url}/functions/v1/r2-presign`, {
         method: "POST",
@@ -228,6 +236,7 @@ async function uploadViaPresignedPut(
       });
       presignData = await presignRes.json().catch(() => null);
       if (!presignRes.ok || !presignData?.success || !presignData.url) {
+        if (presignData?.code === STORAGE_FULL_CODE) return { success: false, code: STORAGE_FULL_CODE, error: STORAGE_FULL_MESSAGE };
         return {
           success: false,
           error: presignData?.error || `Failed to get upload URL (${presignRes.status})`,

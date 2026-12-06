@@ -1,4 +1,5 @@
 import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { uploadErrorMessage } from "@/lib/storage-quota";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   CalendarDays,
@@ -375,7 +376,7 @@ const LivePodcastLobbyPage = () => {
         headers: { Authorization: `Bearer ${session?.access_token ?? ""}`, "x-upload-key": key, "x-upload-content-type": file.type || "video/webm", "Content-Type": file.type || "video/webm", "Content-Length": String(file.size) },
         body: file,
       });
-      if (!upload.ok) throw new Error("Upload failed.");
+      if (!upload.ok) throw new Error(uploadErrorMessage(await upload.json().catch(() => null), "Upload failed."));
       await supabase.from("podcast_recordings").insert({ episode_id: episode.id, uploader_user_id: user.id, mime_type: file.type || "video/webm", r2_prefix: prefix, status: "uploaded", chunk_count: 1, byte_size: file.size });
       toast({ title: "Episode uploaded", description: "Your video/audio is now in Projects." });
       setViewMode("projects");

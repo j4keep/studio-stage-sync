@@ -1,4 +1,5 @@
-import { requireAiFeature, requireAiUser } from "../_shared/ai-guard.ts";
+import { peekUserId, requireAiFeature, requireAiUser } from "../_shared/ai-guard.ts";
+import { overrideOn } from "../_shared/enforcement.ts";
 import { holdVoice, settleVoice, voiceEnforced, wavSeconds } from "../_shared/voice-allowance.ts";
 import { attachDocument, audioParts, decodeBase64, hasFilePart, hasUnmeteredMedia, readDocument, readMessages } from "./inputs.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -88,7 +89,8 @@ serve(async (req) => {
 
   // Voice allowance (opt-in): clips must be uncompressed WAV so their length can be measured from the bytes.
   let audioSeconds = 0;
-  if (voiceEnforced()) {
+  // The allowance also applies to one account under an expiring test override, so the chat path can be exercised.
+  if (voiceEnforced() || await overrideOn(await peekUserId(req), "ai_voice")) {
     if (hasUnmeteredMedia(messages)) return bad(400, "Attach audio as an audio clip.", "audio_unmeasurable");
     for (const clip of audioParts(messages)) {
       const bytes = clip.format === "wav" ? decodeBase64(clip.data) : null;
