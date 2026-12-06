@@ -44,3 +44,6 @@ verify_jwt = true
 
 [functions.yaj-translate]
 verify_jwt = false
+
+[functions.broadcast-expiry]
+verify_jwt = false

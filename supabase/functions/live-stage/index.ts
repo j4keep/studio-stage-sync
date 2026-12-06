@@ -55,9 +55,18 @@ Deno.serve(async (req) => {
       return data as Record<string, unknown>;
     };
 
+    const budgetEnabled = Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on";
+    let budget: Record<string, unknown> | null = null;
     let result: Record<string, unknown>;
     if (action === "open") {
       result = await rpc("live_stage_open", { p_user: me, p_room: room });
+      if (budgetEnabled && result.ok === true) {
+        budget = await rpc("broadcast_host_reserve", {p_host:me,p_room:room});
+        if (budget.allowed !== true) {
+          await rpc("live_stage_end",{p_host:me,p_room:room});
+          return reply(409,{ok:false,reason:budget.reason});
+        }
+      }
     } else if (action === "request") {
       if (!kind || !requestId) return reply(400, { ok: false, reason: "invalid_request" });
       result = await rpc("live_stage_request", { p_user: me, p_room: room, p_kind: kind, p_request_id: requestId });
@@ -123,7 +132,15 @@ Deno.serve(async (req) => {
         }
       }
     }
-    return reply(200, { ok: true, status: result.status ?? null, kind: result.kind ?? null, applied });
+    if (action === "end" && applied && budgetEnabled) {
+      const {data: session,error} = await admin.from("broadcast_host_sessions").select("id").eq("host_id",me).eq("room",room).is("ended_at",null).maybeSingle();
+      if(error) throw error;
+      if(session) {
+        const {error:finishError}=await admin.rpc("broadcast_host_finish",{p_host:me,p_room:room,p_session:session.id});
+        if(finishError) throw finishError;
+      }
+    }
+    return reply(200, { ok: true, status: result.status ?? null, kind: result.kind ?? null, applied, expires_at:budget?.expires_at ?? null });
   } catch {
     return reply(503, { ok: false, reason: "unavailable" });
   }

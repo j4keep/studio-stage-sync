@@ -6,7 +6,7 @@
 
 import { AccessToken, TrackSource } from "npm:livekit-server-sdk@2.9.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decideLiveAccess, deriveIdentity, type LiveLookups, STAGE_ENV, stageEnforced, validRoomName } from "../_shared/livekit-access.ts";
+import { classifyRoom, decideLiveAccess, deriveIdentity, type LiveLookups, STAGE_ENV, stageEnforced, validRoomName } from "../_shared/livekit-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -91,6 +91,16 @@ Deno.serve(async (req) => {
     }
     if (!decision.allow) return reply(decision.status, { error: decision.error, code: decision.code });
 
+    let budgetExpiry: number | null = null;
+    if (Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on") {
+      const kind=classifyRoom(room).kind;
+      if(kind==="radio" || (kind==="legacy" && room.startsWith("pod_"))) {
+        const session=await one(admin.from("broadcast_host_sessions").select("host_id,expires_at").eq("room",room).is("ended_at",null).maybeSingle());
+        budgetExpiry=Date.parse(session?.expires_at ?? "");
+        if(!session || !Number.isFinite(budgetExpiry) || budgetExpiry-Date.now()<1000)
+          return reply(403,{error:"Broadcast is not active or hosting allowance expired.",code:"hosting_allowance_exhausted"});
+      }
+    }
     const identity = await deriveIdentity(user.id, body?.identity);
     const displayName = String(
       body?.name ?? user.user_metadata?.display_name ?? user.email?.split("@")[0] ?? "Guest",
@@ -99,7 +109,7 @@ Deno.serve(async (req) => {
     const at = new AccessToken(apiKey, apiSecret, {
       identity,
       name: displayName,
-      ttl: decision.ttlSeconds ?? 60 * 60 * 4,
+      ttl: Math.min(decision.ttlSeconds ?? 60 * 60 * 4, budgetExpiry===null?14400:Math.max(1,Math.floor((budgetExpiry-Date.now())/1000))),
       metadata: JSON.stringify({ uid: user.id, role: decision.role }),
     });
     at.addGrant({
