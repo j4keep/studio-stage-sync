@@ -1,3 +1,4 @@
+import { RESUME_BUCKET, RESUME_PREFIX, openPrivateResume } from "@/lib/private-resume";
 import { useEffect, useRef, useState } from "react";
 import TranslatedText from "@/components/TranslatedText";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -206,14 +207,18 @@ export default function JobDetailPage() {
   const uploadResume = async (file: File) => {
     if (!user) return;
     setUploadingResume(true);
-    const path = `resumes/${user.id}/${Date.now()}-${file.name}`;
-    const { error } = await supabase.storage.from("media").upload(path, file, { upsert: true });
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    if (!ext || !["pdf","doc","docx"].includes(ext) || file.size > 10 * 1024 * 1024 || !file.size) {
+      setUploadingResume(false);
+      return toast.error("Choose a PDF or Word file up to 10 MB.");
+    }
+    const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from(RESUME_BUCKET).upload(path, file, { upsert: false });
     if (error) {
       setUploadingResume(false);
       return toast.error(error.message);
     }
-    const { data: pub } = supabase.storage.from("media").getPublicUrl(path);
-    setResumeUrl(pub.publicUrl);
+    setResumeUrl(RESUME_PREFIX + path);
     setUploadingResume(false);
     toast.success("Résumé uploaded");
   };
@@ -631,7 +636,7 @@ export default function JobDetailPage() {
                       <input type="file" accept=".pdf,.doc,.docx" hidden onChange={(e) => e.target.files?.[0] && uploadResume(e.target.files[0])} />
                     </label>
                     {resumeUrl && (
-                      <a href={resumeUrl} target="_blank" rel="noreferrer" className="text-xs text-primary underline truncate">Preview file</a>
+                      <button type="button" onClick={async () => { try { const url = await openPrivateResume(resumeUrl); window.location.assign(url); } catch { toast.error("Private résumé unavailable. Upload a new copy."); } }} className="text-xs text-primary underline truncate">Preview file</button>
                     )}
                   </div>
                 </div>

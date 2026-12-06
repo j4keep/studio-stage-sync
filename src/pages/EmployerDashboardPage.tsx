@@ -1,3 +1,4 @@
+import { openPrivateResume } from "@/lib/private-resume";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Briefcase, Users, TrendingUp, Building2, BadgeCheck, ShieldCheck, ChevronDown, ChevronUp, Upload, Pencil, FileText, Video, Plus, Star, StickyNote } from "lucide-react";
@@ -654,15 +655,14 @@ function ApplicationDetail({ a }: { a: any }) {
         <DetailBlock title="Résumé">
           <div className="space-y-2">
             {hasResumeFile && (
-              <a
-                href={a.resume_url}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={async () => { try { const url = await openPrivateResume(a.resume_url); window.location.assign(url); } catch { toast.error("Résumé unavailable or access denied."); } }}
                 className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-primary text-primary-foreground text-[11px] font-bold"
               >
                 <FileText className="w-3.5 h-3.5" />
                 Open résumé file
-              </a>
+              </button>
             )}
             {hasResumeBody && (
               <>
