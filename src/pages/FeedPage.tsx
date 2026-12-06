@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { MessageCircle, Search, Users } from "lucide-react";
+import { MessageCircle, Search, Users, Sparkles, Bookmark, X } from "lucide-react";
 import { fetchFeedItems } from "@/lib/feed-items";
 import { fetchHappeningItems, type HappeningItem } from "@/lib/happening-items";
 import { forceIosAudioSessionToPlayback, initFeedAudioUnlockOnGesture, unlockFeedAudioSession } from "@/lib/feed-video-playback";
@@ -39,6 +39,8 @@ const FeedPage = () => {
   const isDesktop = useIsDesktop();
   const [viewer, setViewer] = useState<ViewerState>(null);
   const openPostId = searchParams.get("post");
+  const savedOnly=searchParams.get("saved")==="1";
+  const [sideOpen,setSideOpen]=useState(false);
   const openedPostDeepLinkRef = useRef<string | null>(null);
   const mobileFeedScrollRef = useRef<HTMLDivElement>(null);
   const desktopFeedScrollRef = useRef<HTMLElement>(null);
@@ -47,8 +49,8 @@ const FeedPage = () => {
   const [happeningViewerIndex, setHappeningViewerIndex] = useState<number | null>(null);
 
   const { data: items = [], isLoading, refetch: refetchFeed } = useQuery({
-    queryKey: ["feed-posts", user?.id || "public"],
-    queryFn: () => fetchFeedItems({ currentUserId: user?.id }),
+    queryKey: [savedOnly?"feed-saved":"feed-posts", user?.id || "public",openPostId],
+    queryFn: () => fetchFeedItems({ currentUserId: user?.id,saved:savedOnly,postId:openPostId||undefined }),
     enabled: !authLoading,
     staleTime: 0,
   });
@@ -185,7 +187,7 @@ const FeedPage = () => {
       try { video.pause(); } catch { /* ignore */ }
     });
     const idx = happening.findIndex((entry) => entry.id === item.id);
-    if (idx >= 0) setHappeningViewerIndex(idx);
+    if (idx >= 0) {setSideOpen(false);setHappeningViewerIndex(idx);}
   };
 
   useEffect(() => {
@@ -312,22 +314,22 @@ const FeedPage = () => {
 
   const postsColumn = () => (
     <>
-      <LiveGamesRail />
-      {liveNow.map((s) => (
+      {!savedOnly && <LiveGamesRail />}
+      {!savedOnly && liveNow.map((s) => (
         <LiveNowCard key={s.id} session={s} onOpen={() => navigate(`/live/${s.id}`)} />
       ))}
       {posts.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-6 text-center shadow-sm">
           <div>
-            <p className="text-sm font-bold text-foreground">Your feed is ready</p>
-            <p className="mt-1 text-xs font-medium text-muted-foreground">Create the first post and start the conversation.</p>
+            <p className="text-sm font-bold text-foreground">{savedOnly?"No saved posts yet":"Your feed is ready"}</p>
+            <p className="mt-1 text-xs font-medium text-muted-foreground">{savedOnly?"Bookmark a picture or video from its share menu.":"Create the first post and start the conversation."}</p>
           </div>
-          <button
+          {!savedOnly && <button
             onClick={() => window.dispatchEvent(new Event("open-create-post"))}
             className="rounded-full bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition active:scale-[0.98]"
           >
             Create post
-          </button>
+          </button>}
         </div>
       ) : (
         posts.map((item: any, i: number) => (
@@ -384,14 +386,12 @@ const FeedPage = () => {
               </section>
             )}
 
-            <section className="mb-5 rounded-2xl border border-border/80 bg-card/95 px-3 pb-3 pt-4 shadow-sm backdrop-blur-sm">
-              {happeningRail(true)}
-            </section>
+
 
             <section>
               <div className="mb-3 flex items-end justify-between px-0.5">
                 <div>
-                  <h2 className="text-[15px] font-bold tracking-tight text-foreground">Latest posts</h2>
+                  <h2 className="text-[15px] font-bold tracking-tight text-foreground">{savedOnly?"Saved posts":"Latest posts"}</h2>
                   <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">Updates from the YAJ community</p>
                 </div>
               </div>
@@ -429,6 +429,11 @@ const FeedPage = () => {
         </>
       )}
 
+      {!viewer && happeningViewerIndex===null && <div className="absolute right-0 top-[42%] z-30 lg:hidden">
+        <button type="button" aria-label="Happening" onClick={()=>setSideOpen(v=>!v)} className="flex flex-col items-center gap-1 rounded-l-2xl bg-primary px-2 py-3 text-primary-foreground shadow-lg"><Sparkles className="h-5 w-5"/><span className="text-[10px] font-bold [writing-mode:vertical-rl]">Happening</span></button>
+      </div>}
+      {sideOpen && !viewer && happeningViewerIndex===null && <div className="absolute inset-0 z-50 bg-black/40 lg:hidden" onClick={()=>setSideOpen(false)}><aside className="absolute right-0 top-[calc(env(safe-area-inset-top)+4rem)] bottom-20 w-[min(82vw,320px)] overflow-y-auto rounded-l-2xl bg-background p-4 shadow-xl" onClick={e=>e.stopPropagation()}><button aria-label="Close Happening" onClick={()=>setSideOpen(false)} className="mb-3 ml-auto block"><X className="h-5 w-5"/></button>{happeningRail(false)}</aside></div>}
+      {!viewer && <button type="button" aria-label={savedOnly?"All posts":"Saved posts"} onClick={()=>{setSearchParams(savedOnly?{}:{saved:"1"});}} className="absolute left-3 bottom-24 z-30 flex items-center gap-1 rounded-full border bg-background px-3 py-2 text-xs font-bold shadow-lg"><Bookmark className="h-4 w-4"/>{savedOnly?"All posts":"Saved"}</button>}
       {happeningViewerIndex !== null && happening.length > 0 && (
         <HappeningFullscreenViewer
           items={happening}

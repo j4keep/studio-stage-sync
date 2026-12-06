@@ -159,7 +159,7 @@ export default function FeedThumbCard({ post, compact = false, onOpen, autoPlayM
           >
             {profile.display_name || "Artist"}
           </button>
-          <p className="mt-0.5 text-[10px] font-medium text-muted-foreground">YAJ community</p>
+          <p className="mt-0.5 text-[10px] font-medium text-muted-foreground">{post.repost_of ? "Reposted from @" + (post.original_profile?.display_name || "YAJ member") : "YAJ community"}</p>
         </div>
       </div>
 

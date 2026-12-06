@@ -36,26 +36,42 @@ export type FeedItem =
 interface FetchFeedItemsOptions {
   currentUserId?: string;
   userId?: string;
+  saved?: boolean;
+  postId?: string;
 }
 
-export const fetchFeedItems = async ({ currentUserId, userId }: FetchFeedItemsOptions): Promise<FeedItem[]> => {
-  const { data: postsData } = userId
-    ? await (supabase as any).from("posts").select("*").eq("user_id", userId).order("created_at", { ascending: false })
-    : await (supabase as any).from("posts").select("*").order("created_at", { ascending: false }).limit(50);
-
-  const posts = postsData || [];
+export const fetchFeedItems = async ({ currentUserId, userId, saved, postId }: FetchFeedItemsOptions): Promise<FeedItem[]> => {
+  let q=(supabase as any).from("posts").select("*").order("created_at",{ascending:false});
+  if(userId)q=q.eq("user_id",userId);else if(saved){
+    if(!currentUserId)return [];
+    const {data,error}=await (supabase as any).from("feed_bookmarks").select("post_id").eq("user_id",currentUserId).order("created_at",{ascending:false}).limit(200);
+    if(error)throw error;if(!data?.length)return [];
+    q=q.in("id",data.map((x:any)=>x.post_id));
+  }else q=q.limit(50);
+  const {data:postsData,error}=await q;if(error)throw error;
+  let posts=postsData||[];
+  if(postId&&!saved&&!userId&&!posts.some((p:any)=>p.id===postId)){
+    const {data}=await (supabase as any).from("posts").select("*").eq("id",postId).maybeSingle();if(data)posts=[data,...posts];
+  }
+  const originalIds=[...new Set(posts.map((p:any)=>p.repost_of).filter(Boolean))];
+  const originals=new Map<string,any>();
+  if(originalIds.length){
+    const {data,error}=await (supabase as any).from("posts").select("*").in("id",originalIds);if(error)throw error;
+    for(const p of data||[])originals.set(p.id,p);
+    posts=posts.flatMap((p:any)=>{if(!p.repost_of)return [p];const src=originals.get(p.repost_of);return src?[{...p,caption:src.caption,media_url:src.media_url,media_type:src.media_type,original_user_id:src.user_id}]:[];});
+  }
   const blockedIds =
     currentUserId && !userId ? await listBlockedPeerIds(currentUserId) : new Set<string>();
 
   const visiblePosts = (blockedIds.size
-    ? posts.filter((post: any) => !blockedIds.has(post.user_id))
+    ? posts.filter((post: any) => !blockedIds.has(post.user_id) && !blockedIds.has(post.original_user_id))
     : posts
   );
 
   if (visiblePosts.length === 0) return [];
 
   const postIds = visiblePosts.map((post: any) => post.id);
-  const userIds = [...new Set(visiblePosts.map((post: any) => post.user_id))];
+  const userIds = [...new Set(visiblePosts.flatMap((post: any) => [post.user_id,post.original_user_id].filter(Boolean)))];
 
   const [{ data: profiles }, { data: postLikes }] = await Promise.all([
     (supabase as any).from("profiles").select("user_id, display_name, avatar_url").in("user_id", userIds),
@@ -81,6 +97,7 @@ export const fetchFeedItems = async ({ currentUserId, userId }: FetchFeedItemsOp
       itemType: "post" as const,
       likes_count: likeCounts.get(post.id) || 0,
       profile: profileMap.get(post.user_id) || { display_name: "Artist", avatar_url: null },
+      original_profile: profileMap.get(post.original_user_id),
       isLiked: likedIds.has(post.id),
     }))
     .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());

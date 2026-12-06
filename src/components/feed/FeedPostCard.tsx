@@ -1,5 +1,6 @@
 import { hasMeaningfulPlayback } from "@/lib/video-view-eligibility";
 import { useVideoCaptions } from "./useVideoCaptions";
+import PostShareMenu from "./PostShareMenu";
 import TranslatedText from "@/components/TranslatedText";
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import type { CSSProperties } from "react";
@@ -9,7 +10,6 @@ import {
   Forward,
   Trash2,
   MoreHorizontal,
-  Bookmark,
   Edit3,
   Volume2,
   VolumeX,
@@ -76,7 +76,7 @@ const FeedPostCard = ({
   const navigate = useNavigate();
   const { user } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const cc = useVideoCaptions(post.id,post.media_url,videoRef,isActive && post.media_type === "video");
+  const cc = useVideoCaptions(post.repost_of || post.id,post.media_url,videoRef,isActive && post.media_type === "video");
   const profile = post.profile || { display_name: "Artist", avatar_url: null };
   const [liked, setLiked] = useState(post.isLiked);
   const [likesCount, setLikesCount] = useState(post.likes_count || 0);
@@ -1376,11 +1376,9 @@ const FeedPostCard = ({
 
           {post.media_type === "video" ? <button type="button" className="feed-action-btn" aria-label="Translated captions" aria-pressed={cc.enabled} onClick={e=>{e.stopPropagation();if(!user){toast.error("Sign in to use captions");return;}cc.toggle();}}>
             <span className={`rounded border-2 px-1 text-sm font-bold ${cc.enabled?"bg-white text-black":"border-white text-white"}`}>CC</span>
-          </button> : <button className="feed-action-btn" aria-label="Save"><Bookmark className="feed-action-icon"/></button>}
+          </button> : null}
 
-          <button onClick={handleShare} className="feed-action-btn">
-            <Forward className="feed-action-icon" />
-          </button>
+          <PostShareMenu post={post} mobile/>
 
           <button
             onClick={(e) => { e.stopPropagation(); navigate(`/circle/u/${post.user_id}`); }}
@@ -1457,8 +1455,9 @@ const FeedPostCard = ({
             )}
           </div>
 
-          {(postTitle || captionText) && (
+          {(postTitle || captionText || post.repost_of) && (
             <div className="pr-1">
+              {post.repost_of && <p className="mb-1 text-xs font-semibold text-white/90">Reposted from @{post.original_profile?.display_name || "YAJ member"}</p>}
               {postTitle && (
                 <p className="text-[13px] font-bold leading-snug text-white drop-shadow-md line-clamp-2">{postTitle}</p>
               )}

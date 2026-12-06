@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import PostShareMenu from "./PostShareMenu";
 import TranslatedText from "@/components/TranslatedText";
 import {
-  Bookmark,
   ChevronLeft,
   ChevronRight,
   Forward,
@@ -227,7 +227,7 @@ export default function DesktopPostDetail({ items, startIndex, onClose, happenin
         {/* Tall media only — no white profile/caption panel under it */}
         <div className="relative h-[min(92vh,920px)] w-[min(480px,48vw)] overflow-hidden rounded-2xl bg-neutral-950 shadow-2xl">
           {post.media_type === "video" && post.media_url ? (
-            <DesktopPostVideoPlayer src={post.media_url} postId={post.id} title={caption || "YAJ post"} className="h-full" />
+            <DesktopPostVideoPlayer src={post.media_url} postId={post.repost_of || post.id} title={caption || "YAJ post"} className="h-full" />
           ) : post.media_url ? (
             <img src={post.media_url} alt="" className="h-full w-full object-contain" />
           ) : (
@@ -257,6 +257,7 @@ export default function DesktopPostDetail({ items, startIndex, onClose, happenin
               </div>
               <span className="text-sm font-bold text-white">{profile.display_name || "Artist"}</span>
             </button>
+            {post.repost_of && <p className="mt-1 text-xs text-white/80">Reposted from @{post.original_profile?.display_name || "YAJ member"}</p>}
             {caption && <p className="mt-2 line-clamp-3 text-sm text-white/90"><TranslatedText text={caption} /></p>}
             <p className="mt-1 text-[11px] text-white/65">
               {likesCount} likes
@@ -304,24 +305,7 @@ export default function DesktopPostDetail({ items, startIndex, onClose, happenin
                 </span>
                 <span className="text-[10px] font-semibold">{post.comments_count || 0}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSaved((s) => !s);
-                  toast.success(saved ? "Removed from saved" : "Saved");
-                }}
-                className="flex flex-col items-center gap-0.5 text-white"
-                aria-label="Save"
-              >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10">
-                  <Bookmark className={`h-5 w-5 ${saved ? "fill-white text-white" : ""}`} />
-                </span>
-              </button>
-              <button type="button" onClick={share} className="flex flex-col items-center gap-0.5 text-white" aria-label="Share">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10">
-                  <Forward className="h-5 w-5" />
-                </span>
-              </button>
+              <PostShareMenu post={post}/>
               <button
                 type="button"
                 onClick={() => {
