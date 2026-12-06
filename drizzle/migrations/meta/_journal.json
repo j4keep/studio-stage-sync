@@ -99,6 +99,13 @@
       "when": 1796503797167,
       "tag": "0013_employer_application_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796503797168,
+      "tag": "0014_membership_usage_read",
+      "breakpoints": true
     }
   ]
 }

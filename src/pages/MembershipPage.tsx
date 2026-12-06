@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useMembershipUsage } from "@/hooks/use-membership-usage";
+import { useAuth } from "@/contexts/AuthContext";
 import { BENEFITS } from "@/lib/membership-contract";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Check, Crown, Users, Zap } from "lucide-react";
@@ -13,6 +15,8 @@ const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "curren
 export default function MembershipPage() {
   const navigate = useNavigate();
   const [annual, setAnnual] = useState(false);
+  const { user } = useAuth();
+  const usage = useMembershipUsage();
   return (
     <main className="min-h-[100dvh] bg-background text-foreground pb-32">
       <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
@@ -26,6 +30,7 @@ export default function MembershipPage() {
           <p className="text-sm text-muted-foreground">Connect for free. Unlock more with Plus or Pro.</p>
         </div>
         <div className="rounded-xl border border-border bg-muted/50 p-3 text-sm text-muted-foreground" role="status">Membership preview. Paid plans are not available for purchase yet. Existing access remains unchanged. Prices and benefits are proposed; usage allowances will be confirmed before billing opens.</div>
+        {user && <section className="rounded-xl border border-border p-4 space-y-3"><h3 className="font-bold">Your membership & recorded AI usage</h3>{usage.isPending ? <p className="text-sm">Checking account…</p> : usage.isError || !usage.data ? <p className="text-sm text-muted-foreground">Usage is unavailable. No allowance has been assumed.</p> : <><p className="text-sm">Verified plan: <strong className="capitalize">{usage.data.tier}</strong></p><p className="text-xs text-muted-foreground">Preview allowances, not yet fully enforced. Counts include admitted requests that may fail.</p>{usage.data.requests.map(item => <div key={item.feature} className="space-y-1"><p className="text-sm font-medium">{({"ask-yaj":"AI chat","yaj-image":"Image generation","yaj-jobs-ai":"Job and résumé AI","yaj-document":"Document analysis"} as Record<string,string>)[item.feature] || item.feature}</p><p className="text-xs">{item.used} recorded / {item.limit} proposed · {item.remaining} remaining at proposed limit</p><progress className="w-full" max={Math.max(1,item.limit)} value={Math.min(item.used,item.limit)} /><p className="text-xs text-muted-foreground">Period resets {new Date(item.resets_at).toLocaleString()}</p></div>)}</>}<button type="button" className="text-sm underline" onClick={() => void usage.refetch()} disabled={usage.isFetching}>Refresh usage</button></section>}
         <div className="mx-auto flex max-w-xs gap-1 rounded-xl bg-muted p-1" aria-label="Billing period">
           {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={annual === value} onClick={() => setAnnual(value)} className={`flex-1 rounded-lg py-2 text-sm font-semibold ${annual === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>{value ? "Annual" : "Monthly"}</button>)}
         </div>
