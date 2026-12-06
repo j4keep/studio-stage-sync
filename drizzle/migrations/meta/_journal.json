@@ -169,6 +169,13 @@
       "when": 1796565568444,
       "tag": "0023_account_cleanup_fk_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796565568445,
+      "tag": "0024_atomic_broadcast_admission",
+      "breakpoints": true
     }
   ]
 }

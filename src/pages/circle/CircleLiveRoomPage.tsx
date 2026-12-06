@@ -46,6 +46,7 @@ import EffectsPanel from "@/components/feed/create/EffectsPanel";
 import DualCameraLayoutSheet, { type DualCameraLayout } from "@/components/feed/create/DualCameraLayoutSheet";
 import LiveMotorGrid from "@/components/live/LiveMotorGrid";
 import ExclusiveLiveInviteSheet from "@/components/circle/ExclusiveLiveInviteSheet";
+import { stageAction } from "@/lib/live-stage";
 import { useLiveStageDoor } from "@/hooks/useLiveStageDoor";
 import {
   liveWatchUrl,
@@ -280,6 +281,7 @@ export default function CircleLiveRoomPage() {
     publish: isHost,
     canPublish: isHost || stageJoinEnabled,
     maxParticipants: stageJoinEnabled ? 40 : 6,
+    beforeConnect: isHost && session ? () => stageAction("open",session.room) : undefined,
   });
 
   const stageDoor = useLiveStageDoor({

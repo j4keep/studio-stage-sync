@@ -184,7 +184,8 @@ export function usePodcastLiveRoom(opts: {
       setConnState("connecting");
       setError(null);
       try {
-        await beforeConnectRef.current?.();
+        const admission = await beforeConnectRef.current?.() as {ok?:boolean;reason?:string}|undefined;
+        if(admission?.ok===false) throw new Error(admission.reason==="hosting_allowance_exhausted"?"Your monthly hosting allowance has been used.":admission.reason==="another_broadcast_active"?"End your other broadcast first.":"Broadcast could not be opened. Start a new session or try again.");
         if (cancelled) return;
         const { data, error: fnErr } = await supabase.functions.invoke("livekit-token", {
           body: { room: roomName, identity: opts.identity, name: displayName, canPublish },

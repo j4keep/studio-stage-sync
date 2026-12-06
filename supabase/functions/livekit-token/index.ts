@@ -94,10 +94,10 @@ Deno.serve(async (req) => {
     let budgetExpiry: number | null = null;
     if (Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on") {
       const kind=classifyRoom(room).kind;
-      if(kind==="radio" || (kind==="legacy" && room.startsWith("pod_"))) {
-        const session=await one(admin.from("broadcast_host_sessions").select("host_id,expires_at").eq("room",room).is("ended_at",null).maybeSingle());
+      if(kind==="radio" || kind==="circle-live" || (kind==="legacy" && room.startsWith("pod_"))) {
+        const session=await one(admin.from("broadcast_host_sessions").select("host_id,expires_at,closing_at").eq("room",room).is("ended_at",null).maybeSingle());
         budgetExpiry=Date.parse(session?.expires_at ?? "");
-        if(!session || !Number.isFinite(budgetExpiry) || budgetExpiry-Date.now()<1000)
+        if(!session || session.closing_at || !Number.isFinite(budgetExpiry) || budgetExpiry-Date.now()<1000)
           return reply(403,{error:"Broadcast is not active or hosting allowance expired.",code:"hosting_allowance_exhausted"});
       }
     }
@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
     const at = new AccessToken(apiKey, apiSecret, {
       identity,
       name: displayName,
-      ttl: Math.min(decision.ttlSeconds ?? 60 * 60 * 4, budgetExpiry===null?14400:Math.max(1,Math.floor((budgetExpiry-Date.now())/1000))),
+      ttl: Math.min(decision.ttlSeconds ?? 60 * 60 * 4, budgetExpiry===null?14400:Math.min(60,Math.max(1,Math.floor((budgetExpiry-Date.now())/1000)))),
       metadata: JSON.stringify({ uid: user.id, role: decision.role }),
     });
     at.addGrant({

@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     if (!parsed.success) return reply(400, { ok: false, reason: "invalid_request", fields: parsed.error.flatten().fieldErrors });
     const { action, room, kind, requestId, identity } = parsed.data;
     const cls = classifyRoom(room).kind;
-    if (cls !== "radio" && cls !== "legacy") return reply(400, { ok: false, reason: "not_a_stage_room" });
+    if (cls !== "radio" && cls !== "legacy" && cls !== "circle-live") return reply(400, { ok: false, reason: "not_a_stage_room" });
 
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
     const rpc = async (fn: string, args: Record<string, unknown>) => {
@@ -59,19 +59,22 @@ Deno.serve(async (req) => {
     let budget: Record<string, unknown> | null = null;
     let result: Record<string, unknown>;
     if (action === "open") {
-      result = await rpc("live_stage_open", { p_user: me, p_room: room });
-      if (budgetEnabled && result.ok === true) {
-        budget = await rpc("broadcast_host_reserve", {p_host:me,p_room:room});
-        if (budget.allowed !== true) {
-          await rpc("live_stage_end",{p_host:me,p_room:room});
-          return reply(409,{ok:false,reason:budget.reason});
-        }
+      if (budgetEnabled) {
+        result = await rpc("yaj_budgeted_stage_open",{p_host:me,p_room:room});
+        budget = result;
+      } else if (cls === "circle-live") {
+        const {data,error}=await admin.from("circle_live_sessions").select("host_user_id").eq("room",room).eq("status","live").order("started_at",{ascending:false}).limit(1).maybeSingle();
+        if(error)throw error;
+        if(data?.host_user_id!==me)return reply(403,{ok:false,reason:"not_host"});
+        result=await rpc("live_stage_open",{p_user:me,p_room:room});
+      } else {
+        result=await rpc("live_stage_open",{p_user:me,p_room:room});
       }
     } else if (action === "request") {
       if (!kind || !requestId) return reply(400, { ok: false, reason: "invalid_request" });
       result = await rpc("live_stage_request", { p_user: me, p_room: room, p_kind: kind, p_request_id: requestId });
     } else if (action === "end") {
-      result = await rpc("live_stage_end", { p_host: me, p_room: room });
+      result = budgetEnabled ? await rpc("yaj_begin_broadcast_close",{p_host:me,p_room:room}) : await rpc("live_stage_end", { p_host: me, p_room: room });
     } else {
       // The account id is the part of a LiveKit identity before "~"; only revoke may name a person that way.
       const target = action === "revoke" && identity ? identity.split("~")[0] : null;
@@ -132,14 +135,8 @@ Deno.serve(async (req) => {
         }
       }
     }
-    if (action === "end" && applied && budgetEnabled) {
-      const {data: session,error} = await admin.from("broadcast_host_sessions").select("id").eq("host_id",me).eq("room",room).is("ended_at",null).maybeSingle();
-      if(error) throw error;
-      if(session) {
-        const {error:finishError}=await admin.rpc("broadcast_host_finish",{p_host:me,p_room:room,p_session:session.id});
-        if(finishError) throw finishError;
-      }
-    }
+    // Keep the room closing until the expiry worker confirms the old join passes have expired.
+    // The worker retries disconnect and only settles after the quarantine window.
     return reply(200, { ok: true, status: result.status ?? null, kind: result.kind ?? null, applied, expires_at:budget?.expires_at ?? null });
   } catch {
     return reply(503, { ok: false, reason: "unavailable" });

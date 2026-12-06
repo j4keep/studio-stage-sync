@@ -1,3 +1,4 @@
+import { stageAction } from "@/lib/live-stage";
 import { supabase } from "@/integrations/supabase/client";
 
 const sb = supabase as any;
@@ -65,6 +66,8 @@ function makeInviteToken(): string {
 }
 
 export async function endCircleLive(sessionId: string): Promise<void> {
+  const {data:session}=await sb.from("circle_live_sessions").select("room").eq("id",sessionId).maybeSingle();
+  if(session?.room) await stageAction("end",session.room);
   const { error } = await sb
     .from("circle_live_sessions")
     .update({ status: "ended", ended_at: new Date().toISOString() })
