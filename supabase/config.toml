@@ -53,3 +53,6 @@ verify_jwt = false
 
 [functions.storage-reconcile]
 verify_jwt = false
+
+[functions.yaj-video-captions]
+verify_jwt = false

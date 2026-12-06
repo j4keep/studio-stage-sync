@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useVideoCaptions } from "./useVideoCaptions";
 import TranslatedText from "@/components/TranslatedText";
 import {
   Bookmark,
@@ -49,6 +50,7 @@ export default function DesktopReelViewer({ items, startIndex, onClose }: Props)
   const [muted, setMuted] = useState(false);
   const [saved, setSaved] = useState(false);
   const post = items[index];
+  const cc=useVideoCaptions(post?.id,post?.media_url,videoRef,post?.media_type==="video");
   const profile = post?.profile || { display_name: "Artist", avatar_url: null, user_id: post?.user_id };
   const { caption, meta: postMeta } = useMemo(() => parsePostCaption(post?.caption), [post?.caption]);
   const hasAddedSound = Boolean(postMeta?.music?.audioUrl);
@@ -284,6 +286,7 @@ export default function DesktopReelViewer({ items, startIndex, onClose }: Props)
               <img src={post.media_url} alt="" className="h-full w-full object-cover" />
             )}
 
+            {cc.enabled && (cc.line||cc.status) && <div className="pointer-events-none absolute inset-x-5 bottom-[25%] z-20 text-center"><span dir="auto" translate="no" className="inline-block rounded bg-black/85 px-3 py-2 text-base font-semibold text-white">{cc.line||cc.status}</span></div>}
             <FloatingEmojiLayer emojis={emojis} />
 
             {showVolumeControl && (
@@ -395,6 +398,7 @@ export default function DesktopReelViewer({ items, startIndex, onClose }: Props)
                   </span>
                   <span className="text-[10px] font-semibold">{post.comments_count || 0}</span>
                 </button>
+                {post.media_type==="video" ? <button type="button" aria-label="Translated captions" aria-pressed={cc.enabled} onClick={()=>{if(!user){toast.error("Sign in to use captions");return;}cc.toggle();}} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white"><span className={cc.enabled?"rounded bg-white px-1 font-bold text-black":"rounded border px-1 font-bold"}>CC</span></button> : (
                 <button
                   type="button"
                   onClick={() => {
@@ -408,6 +412,7 @@ export default function DesktopReelViewer({ items, startIndex, onClose }: Props)
                     <Bookmark className={`h-5 w-5 ${saved ? "fill-white text-white" : ""}`} />
                   </span>
                 </button>
+                )}
                 <button type="button" onClick={share} className="flex flex-col items-center gap-0.5 text-white" aria-label="Share">
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10">
                     <Forward className="h-5 w-5" />

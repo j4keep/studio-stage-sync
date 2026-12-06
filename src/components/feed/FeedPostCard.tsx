@@ -1,4 +1,5 @@
 import { hasMeaningfulPlayback } from "@/lib/video-view-eligibility";
+import { useVideoCaptions } from "./useVideoCaptions";
 import TranslatedText from "@/components/TranslatedText";
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import type { CSSProperties } from "react";
@@ -75,6 +76,7 @@ const FeedPostCard = ({
   const navigate = useNavigate();
   const { user } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const cc = useVideoCaptions(post.id,post.media_url,videoRef,isActive && post.media_type === "video");
   const profile = post.profile || { display_name: "Artist", avatar_url: null };
   const [liked, setLiked] = useState(post.isLiked);
   const [likesCount, setLikesCount] = useState(post.likes_count || 0);
@@ -1321,6 +1323,7 @@ const FeedPostCard = ({
           </button>
         )}
 
+        {cc.enabled && !showComments && (cc.line || cc.status) && <div className="pointer-events-none absolute left-3 right-[4.5rem] bottom-[38%] z-30 text-center"><span dir="auto" translate="no" className="inline-block whitespace-pre-wrap rounded bg-black/85 px-3 py-2 text-sm font-semibold leading-snug text-white">{cc.line || cc.status}</span></div>}
         {!showComments && (
         <>
         <div className="feed-action-stack absolute right-2.5 feed-bottom-offset z-40 flex flex-col items-center gap-3 pb-1 pointer-events-auto">
@@ -1371,9 +1374,9 @@ const FeedPostCard = ({
             <span className="feed-action-count">{post.comments_count || 0}</span>
           </button>
 
-          <button className="feed-action-btn" aria-label="Save">
-            <Bookmark className="feed-action-icon" />
-          </button>
+          {post.media_type === "video" ? <button type="button" className="feed-action-btn" aria-label="Translated captions" aria-pressed={cc.enabled} onClick={e=>{e.stopPropagation();if(!user){toast.error("Sign in to use captions");return;}cc.toggle();}}>
+            <span className={`rounded border-2 px-1 text-sm font-bold ${cc.enabled?"bg-white text-black":"border-white text-white"}`}>CC</span>
+          </button> : <button className="feed-action-btn" aria-label="Save"><Bookmark className="feed-action-icon"/></button>}
 
           <button onClick={handleShare} className="feed-action-btn">
             <Forward className="feed-action-icon" />
