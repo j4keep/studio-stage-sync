@@ -176,6 +176,13 @@
       "when": 1796565568445,
       "tag": "0024_atomic_broadcast_admission",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796565568446,
+      "tag": "0025_combined_storage_admission",
+      "breakpoints": true
     }
   ]
 }

@@ -35,7 +35,7 @@ export async function reserveStorage(userId: string, key: string, bytes: number,
       p_user_id: userId, p_key: key, p_bytes: bytes, p_enforce: enforce,
     }));
     if (error) throw error;
-    if (enforce && data?.allowed !== true) return { refused: "exceeded", detail: data ?? {} };
+    if (data?.allowed !== true && (enforce || data?.reason === "key_recorded_for_another_account")) return { refused: "exceeded", detail: data ?? {} };
     return { refused: null };
   } catch (e) {
     console.error("storage reservation failed", e);
