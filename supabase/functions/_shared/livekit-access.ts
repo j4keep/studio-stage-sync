@@ -53,7 +53,7 @@ export type LiveLookups = {
   battle: (id: string) => Promise<{ challenger_id: string | null; opponent_id: string | null } | null>;
   game: (id: string, userId: string) => Promise<{ host_user_id: string; is_live: boolean; isPlayer: boolean } | null>;
   isConversationMember: (id: string, userId: string) => Promise<boolean>;
-  interview: (applicationId: string) => Promise<{ applicant_id: string | null; employer_id: string | null } | null>;
+  interview: (applicationId: string) => Promise<{ applicant_id: string | null; employer_id: string | null; status: string; applicant_accepted: boolean; invitation: unknown } | null>;
   yajtv: (room: string) => Promise<{ host_user_id: string; status: string } | null>;
   /** Must read with the caller's own access, so a session the caller may not see comes back as null. */
   circleLive: (room: string) => Promise<{ host_user_id: string; status: string } | null>;
@@ -83,6 +83,8 @@ export type LiveDecision =
     publishVerified: boolean;
     /** Publishing is limited to the microphone (audio-only call-ins and callers being screened). */
     micOnly?: boolean;
+    /** Maximum time to use the token to join; does not disconnect existing participants. */
+    ttlSeconds?: number;
   }
   | { allow: false; status: number; code: string; error: string };
 
@@ -101,7 +103,7 @@ export async function decideLiveAccess(
   userId: string,
   wantsPublish: boolean,
   lookups: LiveLookups,
-  opts: { enforceStage?: boolean } = {},
+  opts: { enforceStage?: boolean; nowMs?: number } = {},
 ): Promise<LiveDecision> {
   const cls = classifyRoom(room);
   switch (cls.kind) {
@@ -127,7 +129,18 @@ export async function decideLiveAccess(
     case "job-interview": {
       const i = await lookups.interview(cls.id);
       if (!i || (userId !== i.applicant_id && userId !== i.employer_id)) return deny("not_participant", "You are not part of this interview.");
-      return { allow: true, canPublish: wantsPublish, role: "participant", publishVerified: true };
+      const invite = i.invitation as { room?: unknown; at?: unknown; join_deadline?: unknown; call_kind?: unknown } | null;
+      const now = opts.nowMs ?? Date.now();
+      const at = typeof invite?.at === "string" ? Date.parse(invite.at) : NaN;
+      const deadline = typeof invite?.join_deadline === "string" ? Date.parse(invite.join_deadline) : NaN;
+      if (i.status !== "interview" || invite?.room !== room || !Number.isFinite(at) ||
+          !Number.isFinite(deadline) || deadline <= at || deadline - now < 1000 ||
+          (invite.call_kind !== "audio" && invite.call_kind !== "video"))
+        return deny("interview_unavailable", "This interview is no longer available.");
+      if (userId !== i.employer_id && i.applicant_accepted !== true)
+        return deny("interview_not_accepted", "Accept the interview invitation first.");
+      return { allow: true, canPublish: wantsPublish, role: "participant", publishVerified: true,
+        micOnly: invite.call_kind === "audio", ttlSeconds: Math.min(240, Math.floor((deadline-now)/1000)) };
     }
     case "yajtv": {
       const s = await lookups.yajtv(room);

@@ -54,7 +54,7 @@ export default function JobInterviewPage() {
     })();
   }, [user, applicationId]);
 
-  const invite = getInterviewInvite(app);
+  const invite = app?.status === "interview" ? getInterviewInvite(app) : null;
   const joinState = interviewJoinState({
     invite,
     applicantAccepted: !!app?.applicant_accepted,
@@ -330,7 +330,7 @@ export default function JobInterviewPage() {
             {isEmployer && joinState === "open" && (
               <p className="text-emerald-400">You’re the host — tap Start meeting below to open the channel.</p>
             )}
-            {invite.external_url && (
+            {invite.external_url && joinState === "open" && /^https:\/\//i.test(invite.external_url) && (
               <a href={invite.external_url} target="_blank" rel="noreferrer" className="text-sky-400 underline block pt-1">
                 Open external call link
               </a>

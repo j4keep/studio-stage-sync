@@ -79,7 +79,7 @@ Deno.test("private calls and interviews refuse anyone who is not part of them", 
   const member = await decide(`chat-call-${ID}`, ME, true, { isConversationMember: () => Promise.resolve(true) });
   assert(member.allow && member.canPublish);
 
-  const interview = () => Promise.resolve({ applicant_id: ME, employer_id: OTHER });
+  const interview = () => Promise.resolve({ applicant_id: ME, employer_id: OTHER, status: "interview", applicant_accepted: true, invitation: { room: `job-interview-${ID}`, at: "2099-01-01T12:00:00Z", join_deadline: "2099-01-01T13:00:00Z", call_kind: "video" } });
   for (const who of [ME, OTHER]) assert((await decide(`job-interview-${ID}`, who, true, { interview })).allow);
   const third = await decide(`job-interview-${ID}`, THIRD, false, { interview });
   assert(!third.allow && third.status === 403);
@@ -195,4 +195,19 @@ Deno.test("enforcement leaves every other room type untouched", async () => {
   assert(d.allow && d.canPublish);
   const meet = await decideLiveAccess(`meet_stage_${ME}`, OTHER, true, base, enforce);
   assert(meet.allow && meet.canPublish && !meet.publishVerified);
+});
+
+Deno.test("interview join checks status, acceptance, invitation, deadline and audio-only rights", async () => {
+  const room = `job-interview-${ID}`;
+  const nowMs = Date.parse("2026-12-05T12:00:00Z");
+  const invitation = { room, at: "2026-12-05T12:00:00Z", join_deadline: "2026-12-05T12:02:00Z", call_kind: "audio" };
+  const row = { applicant_id: ME, employer_id: OTHER, status: "interview", applicant_accepted: true, invitation };
+  const check = (patch: Partial<typeof row>, user = ME) => decideLiveAccess(room, user, true, { ...base, interview: async () => ({...row,...patch}) }, {nowMs});
+  const allowed = await check({});
+  assert(allowed.allow && allowed.micOnly && allowed.ttlSeconds === 120);
+  assert(!(await check({applicant_accepted:false})).allow);
+  assert((await check({applicant_accepted:false}, OTHER)).allow);
+  for (const status of ["withdrawn","rejected","hired","reviewing"]) assert(!(await check({status})).allow);
+  for (const change of [{room:"wrong"},{join_deadline:"2026-12-05T12:00:00Z"},{join_deadline:"invalid"},{call_kind:"unknown"}])
+    assert(!(await check({invitation:{...invitation,...change}})).allow);
 });

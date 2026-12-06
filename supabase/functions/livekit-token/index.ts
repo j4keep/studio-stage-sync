@@ -61,10 +61,12 @@ Deno.serve(async (req) => {
       isConversationMember: async (id, userId) =>
         !!(await one(admin.from("conversation_participants").select("id").eq("conversation_id", id).eq("user_id", userId).limit(1).maybeSingle())),
       interview: async (applicationId) => {
-        const a = await one(admin.from("job_applications").select("applicant_id, job_id").eq("id", applicationId).maybeSingle());
+        const a = await one(admin.from("job_applications").select("applicant_id, job_id, status, applicant_accepted, references_json").eq("id", applicationId).maybeSingle());
         if (!a) return null;
         const j = await one(admin.from("job_listings").select("employer_id").eq("id", a.job_id).maybeSingle());
-        return { applicant_id: a.applicant_id, employer_id: j?.employer_id ?? null };
+        if (!j) return null;
+        return { applicant_id: a.applicant_id, employer_id: j.employer_id, status: a.status,
+          applicant_accepted: a.applicant_accepted === true, invitation: a.references_json?.yaj_interview ?? null };
       },
       yajtv: (r) =>
         one(admin.from("yajtv_live_sessions").select("host_user_id, status").eq("room", r).order("started_at", { ascending: false }).limit(1).maybeSingle()),
@@ -97,7 +99,7 @@ Deno.serve(async (req) => {
     const at = new AccessToken(apiKey, apiSecret, {
       identity,
       name: displayName,
-      ttl: 60 * 60 * 4,
+      ttl: decision.ttlSeconds ?? 60 * 60 * 4,
       metadata: JSON.stringify({ uid: user.id, role: decision.role }),
     });
     at.addGrant({
