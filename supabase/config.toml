@@ -47,3 +47,6 @@ verify_jwt = false
 
 [functions.broadcast-expiry]
 verify_jwt = false
+
+[functions.r2-inventory]
+verify_jwt = false
