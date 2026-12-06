@@ -6999,6 +6999,10 @@ export type Database = {
           website: string
         }[]
       }
+      yaj_employer_update_application: {
+        Args: { p_id: string; p_invite?: Json; p_status: string }
+        Returns: Json
+      }
       yaj_follows_circle_owner: {
         Args: { _circle_id: string; _user_id: string }
         Returns: boolean
@@ -7050,6 +7054,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      yaj_my_membership_usage: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       yaj_pro_analytics: { Args: { p_days?: number }; Returns: Json }
       yaj_pro_analytics_access: {
