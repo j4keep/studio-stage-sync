@@ -141,6 +141,13 @@
       "when": 1796516229956,
       "tag": "0019_social_usage_server_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796516229957,
+      "tag": "0020_membership_station_capacity_rollout",
+      "breakpoints": true
     }
   ]
 }

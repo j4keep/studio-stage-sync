@@ -1396,6 +1396,23 @@ function CreateStationSheet({ onClose, onCreated }: { onClose: () => void; onCre
     if (!user || !name.trim()) return;
     setSaving(true);
 
+    // Preflight before uploading a cover. The database trigger still makes the final decision.
+    try {
+      const {data: capacity, error: capacityError} = await (supabase as any).rpc("yaj_my_station_capacity");
+      if (capacityError || typeof capacity?.allowed !== "boolean") throw new Error("Capacity unavailable");
+      if (!capacity.allowed) {
+        setSaving(false);
+        toast({title: "Radio station allowance reached", description: capacity.max_stations === 0
+          ? "New stations require YAJ Plus or Pro. Listening and existing stations remain available."
+          : `Your plan allows ${capacity.max_stations} station(s). You already have ${capacity.used_stations}.`, variant: "destructive"});
+        return;
+      }
+    } catch {
+      setSaving(false);
+      toast({title:"Could not verify station allowance",description:"Try again shortly. No files have been uploaded.",variant:"destructive"});
+      return;
+    }
+
     let bannerUrl: string | null = null;
     if (coverFile) {
       const upload = await uploadToR2(coverFile, {
@@ -1426,8 +1443,9 @@ function CreateStationSheet({ onClose, onCreated }: { onClose: () => void; onCre
     }).select("id").single();
 
     if (error || !createdStation?.id) {
+      if (bannerUrl) void deleteFromR2(bannerUrl);
       setSaving(false);
-      toast({ title: "Could not create station", description: error?.message || "Please try again.", variant: "destructive" });
+      toast({ title: "Could not create station", description: error?.message?.includes("radio_station_limit_reached") ? "Your membership station allowance has been reached. Existing stations are unchanged." : error?.message || "Please try again.", variant: "destructive" });
       return;
     }
 
