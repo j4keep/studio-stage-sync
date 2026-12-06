@@ -599,6 +599,37 @@ export type Database = {
         }
         Relationships: []
       }
+      broadcast_host_sessions: {
+        Row: {
+          disconnected_at: string | null
+          ended_at: string | null
+          expires_at: string
+          host_id: string
+          id: string
+          room: string
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          disconnected_at?: string | null
+          ended_at?: string | null
+          expires_at: string
+          host_id: string
+          id?: string
+          room: string
+          started_at: string
+        }
+        Update: {
+          disconnected_at?: string | null
+          ended_at?: string | null
+          expires_at?: string
+          host_id?: string
+          id?: string
+          room?: string
+          started_at?: string
+        }
+        Relationships: []
+      }
       broadcast_limits: {
         Row: {
           max_live_host_seconds_month: number
@@ -5310,6 +5341,41 @@ export type Database = {
         }
         Relationships: []
       }
+      social_usage_baseline: {
+        Row: {
+          minutes: number
+          usage_date: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          minutes: number
+          usage_date: string
+          user_id: string
+        }
+        Update: {
+          minutes?: number
+          usage_date?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      social_usage_minutes: {
+        Row: {
+          minute_start: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          minute_start: string
+          user_id: string
+        }
+        Update: {
+          minute_start?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       songs: {
         Row: {
           album: string | null
@@ -6549,6 +6615,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      broadcast_host_finish: {
+        Args: { p_host: string; p_room: string; p_session: string }
+        Returns: boolean
+      }
+      broadcast_host_reserve: {
+        Args: { p_host: string; p_room: string }
+        Returns: Json
+      }
       can_manage_deal_business: {
         Args: { _business_id: string; _user_id: string }
         Returns: boolean
@@ -6935,6 +7009,7 @@ export type Database = {
       }
       yaj_age_band_from_dob: { Args: { dob: string }; Returns: string }
       yaj_age_from_dob: { Args: { dob: string }; Returns: number }
+      yaj_can_read_resume: { Args: { p_name: string }; Returns: boolean }
       yaj_can_view_circle_content: {
         Args: { _content_id: string; _user_id: string }
         Returns: boolean
@@ -7055,7 +7130,13 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      yaj_my_extended_usage: { Args: Record<PropertyKey, never>; Returns: Json }
+      yaj_my_hosting_usage: { Args: Record<PropertyKey, never>; Returns: Json }
       yaj_my_membership_usage: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      yaj_my_station_capacity: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -7082,6 +7163,8 @@ export type Database = {
         Returns: Json
       }
       yaj_pro_tools_access: { Args: Record<PropertyKey, never>; Returns: Json }
+      yaj_social_usage: { Args: { p_reserve?: boolean }; Returns: Json }
+      yaj_supabase_storage_bytes: { Args: { p_user: string }; Returns: number }
       yaj_upsert_circle_content: {
         Args: { p_row: Json }
         Returns: {

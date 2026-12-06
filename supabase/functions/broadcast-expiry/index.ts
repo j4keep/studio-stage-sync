@@ -1,9 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { RoomServiceClient } from "npm:livekit-server-sdk@2.9.0";
+import { isServiceCaller } from "../_shared/service-caller.ts";
 // Invoke every minute from a trusted backend scheduler. Never expose the scheduler credential to clients.
 Deno.serve(async req=>{
  const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
- if(req.method!=="POST" || !key || req.headers.get("Authorization")!==`Bearer ${key}`) return new Response("Unauthorized",{status:401});
+ if(req.method!=="POST" || !key || !(await isServiceCaller(req))) return new Response("Unauthorized",{status:401});
  const db=createClient(Deno.env.get("SUPABASE_URL")!,key,{auth:{persistSession:false}});
  const url=Deno.env.get("LIVEKIT_URL"),api=Deno.env.get("LIVEKIT_API_KEY"),secret=Deno.env.get("LIVEKIT_API_SECRET");
  if(!url||!api||!secret)return new Response("Unavailable",{status:503});

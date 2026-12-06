@@ -253,7 +253,7 @@ BEGIN
   SELECT * INTO pol FROM public.account_safety_policies WHERE user_id = other;
   IF rc = 1 AND pol.parent_account_id = n AND pol.daily_social_limit_minutes = 60 AND pol.games_daily_limit_minutes = 30
      AND pol.quiet_hours_enabled AND pol.quiet_hours_start = '22:00' AND pol.quiet_hours_end = '06:00'
-     AND pol.social_minutes_used_today = 7
+     AND pol.social_minutes_used_today = 0 -- since 0019 the legacy counter is server-owned and ignores client writes
   THEN ok := ok + 1; ELSE bad := bad + 1; log := log || ' 15-teen-self-bypass'; END IF;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', n, 'role', 'authenticated')::text, true);
   EXECUTE 'SET LOCAL ROLE authenticated';

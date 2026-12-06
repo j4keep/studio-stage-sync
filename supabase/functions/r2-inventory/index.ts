@@ -1,12 +1,13 @@
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { classifyR2Key, validateR2Key } from "../_shared/r2-access.ts";
+import { isServiceCaller } from "../_shared/service-caller.ts";
 
 // Read-only inventory, paginated. No bucket objects or ledger entries are modified.
 // The service-only caller must collect all pages while uploads are paused before reconciling.
 Deno.serve(async req => {
   const secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if(req.method!=="POST" || !secret || req.headers.get("Authorization")!==`Bearer ${secret}`) return new Response("Unauthorized",{status:401});
+  if(req.method!=="POST" || !secret || !(await isServiceCaller(req))) return new Response("Unauthorized",{status:401});
   try {
     const accessKeyId=Deno.env.get("R2_ACCESS_KEY_ID")?.trim();
     const secretAccessKey=Deno.env.get("R2_SECRET_ACCESS_KEY")?.trim();

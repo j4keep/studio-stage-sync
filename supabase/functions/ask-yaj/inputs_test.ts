@@ -63,11 +63,12 @@ Deno.test("base64 is decoded with or without a data URL prefix; rubbish is rejec
   assertEquals(decodeBase64("***"), null);
 });
 
-Deno.test("documents are log-only by default and need a verified account once opted in", { sanitizeOps: false, sanitizeResources: false }, async () => {
-  assertEquals(quotaEnforced("yaj-document", undefined), false);
+Deno.test("documents are enforced by default, log-only when switched off, and need a verified account when enforced", { sanitizeOps: false, sanitizeResources: false }, async () => {
+  assertEquals(quotaEnforced("yaj-document", undefined), true);
+  assertEquals(quotaEnforced("yaj-document", "off"), false);
   assertEquals(quotaEnforced("yaj-document", "ask-yaj"), false, "opting chat in does not opt documents in");
   assertEquals(quotaEnforced("yaj-document", "ask-yaj,yaj-document"), true);
-  Deno.env.delete(QUOTA_ENV);
+  Deno.env.set(QUOTA_ENV, "off");
   assertEquals(await requireAiFeature(null, "yaj-document", cors), null);
   Deno.env.set(QUOTA_ENV, "yaj-document");
   try {
