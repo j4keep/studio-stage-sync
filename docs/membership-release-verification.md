@@ -30,3 +30,8 @@ Use isolated test accounts and non-production payment fixtures; never assign rea
 ## Scope decisions
 - All eight active games remain free. No paid game exclusivity.
 - Dedicated tax assistance and unverified ad-free browsing are not launch subscription promises. Existing Local Help accountant, tax preparation and credit repair categories are unchanged.
+
+## Request-quota rollout
+- The four audited request features now default to server enforcement in source; deploy compatible edge functions after verifying the quota tables and RPC. Explicit AI_QUOTA_ENFORCE_FEATURES configuration overrides the default; "off" is emergency rollback only. No live setting was changed by this code commit.
+- Limits are 10/75/200 chat per UTC day, 3/30/100 images and job AI per UTC month, 5/50/150 documents per UTC month (Free/Plus/Pro). Document requests also consume chat quota. Requests admitted before provider failures count; no new billing or subscription records are created.
+- Voice measurement, storage reconciliation, station capacity activation and live duration remain separate rollout gates. Do not infer their enforcement from the request-quota change.

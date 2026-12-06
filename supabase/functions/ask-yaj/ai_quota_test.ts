@@ -17,13 +17,19 @@ function stub(result: unknown, status = 200) {
   return { fn, calls };
 }
 
-Deno.test("enforcement is off by default and only allowlisted features can opt in", () => {
+Deno.test("audited features default to enforcement and explicit overrides stay allowlisted", () => {
   for (const f of ["ask-yaj", "yaj-image", "yaj-jobs-ai", "yaj-voice"]) {
-    assertEquals(quotaEnforced(f, undefined), false);
+    assertEquals(quotaEnforced(f, "off"), false);
     assertEquals(quotaEnforced(f, ""), false);
     assertEquals(quotaEnforced(f, "true"), false);
     assertEquals(quotaEnforced(f, "*"), false);
   }
+  const before = Deno.env.get(QUOTA_ENV);
+  Deno.env.delete(QUOTA_ENV);
+  try {
+    for (const f of ["ask-yaj","yaj-image","yaj-jobs-ai","yaj-document"]) assertEquals(quotaEnforced(f), true);
+    assertEquals(quotaEnforced("yaj-voice"), false);
+  } finally { if (before !== undefined) Deno.env.set(QUOTA_ENV,before); }
   assertEquals(quotaEnforced("yaj-image", "ask-yaj, yaj-image"), true);
   assertEquals(quotaEnforced("ask-yaj", "ask-yaj, yaj-image"), true);
   assertEquals(quotaEnforced("yaj-jobs-ai", "ask-yaj, yaj-image"), false);
@@ -31,10 +37,12 @@ Deno.test("enforcement is off by default and only allowlisted features can opt i
 });
 
 Deno.test("log-only mode still lets a signed-out caller through", opts, async () => {
-  Deno.env.delete(QUOTA_ENV);
-  const res = await requireAiUser(new Request("http://x", { method: "POST" }), "yaj-image", cors);
-  assert(!(res instanceof Response));
-  assertEquals(res.userId, null);
+  Deno.env.set(QUOTA_ENV,"off");
+  try {
+    const res = await requireAiUser(new Request("http://x", { method: "POST" }), "yaj-image", cors);
+    assert(!(res instanceof Response));
+    assertEquals(res.userId, null);
+  } finally { Deno.env.delete(QUOTA_ENV); }
 });
 
 Deno.test("enforcement mode refuses a signed-out caller with 401", opts, async () => {
@@ -107,4 +115,17 @@ Deno.test({
       await db.from("ai_usage_events").delete().eq("user_id", fixture);
     }
   },
+});
+
+Deno.test("default membership quotas reject signed-out chat, image, job and document requests", opts, async () => {
+  const before = Deno.env.get(QUOTA_ENV);
+  Deno.env.delete(QUOTA_ENV);
+  try {
+    for (const feature of ["ask-yaj","yaj-image","yaj-jobs-ai","yaj-document"]) {
+      const r = await requireAiUser(new Request("http://x",{method:"POST"}),feature,cors);
+      assert(r instanceof Response);
+      assertEquals(r.status,401);
+      await r.body?.cancel();
+    }
+  } finally { if (before !== undefined) Deno.env.set(QUOTA_ENV,before); }
 });

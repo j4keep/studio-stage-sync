@@ -35,7 +35,17 @@ export type ResumeAiResult = {
 
 async function callAi<T>(payload: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke("yaj-jobs-ai", { body: payload });
-  if (error) throw new Error(error.message);
+  if (error) {
+    let message = error.message;
+    const response = (error as { context?: Response }).context;
+    if (response && typeof response.json === "function") {
+      try {
+        const body = await response.clone().json();
+        if (typeof body?.error === "string") message = body.error;
+      } catch { /* retain original error */ }
+    }
+    throw new Error(message);
+  }
   if ((data as any)?.error) throw new Error((data as any).error);
   return (data as any).result as T;
 }

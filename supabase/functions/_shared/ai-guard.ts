@@ -1,12 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-/** Endpoints that may opt in to quota enforcement. Any other feature stays log-only whatever the environment says. */
+/** Request quotas are enabled by default for these four audited endpoints only. */
 const QUOTA_FEATURES = new Set(["ask-yaj", "yaj-image", "yaj-jobs-ai", "yaj-document"]);
-/** Server-side opt-in: comma-separated feature names, e.g. "ask-yaj,yaj-image". Unset means log-only everywhere. */
+/** Server-side rollout override: unset enables all audited features; an explicit list enables only those named. "off" disables quotas for emergency rollback. */
 export const QUOTA_ENV = "AI_QUOTA_ENFORCE_FEATURES";
 
 export function quotaEnforced(feature: string, raw: string | undefined = Deno.env.get(QUOTA_ENV)): boolean {
-  if (!raw || !QUOTA_FEATURES.has(feature)) return false;
+  if (!QUOTA_FEATURES.has(feature)) return false;
+  if (raw === undefined) return true;
   return raw.split(",").some((part) => part.trim() === feature);
 }
 
@@ -62,8 +63,8 @@ export async function reserveQuota(
 }
 
 /**
- * Default (log-only): logs one AI usage event for signed-in callers, allows anonymous calls, never blocks.
- * Enforcement (opt-in, three endpoints only): requires a verified signed-in user and a quota reservation.
+ * Audited endpoints require verified sign-in and atomic quota reservation by default.
+ * Other endpoints and explicit rollback mode remain log-only.
  */
 export async function requireAiUser(
   req: Request,
@@ -98,7 +99,7 @@ export async function requireAiUser(
 
 /**
  * A second allowance on a request that already passed requireAiUser, for a feature decided from the request itself
- * (a document sent to ask-yaj). Log-only by default; when the feature is opted in it needs a verified account and a reservation.
+ * (a document sent to ask-yaj). The document quota is enforced by default.
  */
 export async function requireAiFeature(
   userId: string | null,
