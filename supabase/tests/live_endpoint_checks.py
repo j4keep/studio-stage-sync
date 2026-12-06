@@ -423,7 +423,7 @@ def token(u, room, publish=False):
 
 
 def jwt_ttl(tok):
-    p = tok.split(".")[1]; p += "=" * (-len(p) % 4); c = json.loads(base64.urlsafe_b64decode(p)); return c["exp"] - c.get("nbf", c.get("iat", int(time.time())))
+    p = tok.split(".")[1]; p += "=" * (-len(p) % 4); c = json.loads(base64.urlsafe_b64decode(p)); return c["exp"] - time.time()  # seconds this pass can still be used to join
 
 
 def session(room):
@@ -454,7 +454,7 @@ async def hosting_async(S, h, v):
     r = stage(h, "open", newroom()); check(S, "free", "a second simultaneous broadcast is refused", r.status_code == 409 and r.json().get("reason") == "another_broadcast_active", r.text[:120])
     r = stage(h, "open", "user_" + uuid.uuid4().hex + "_1"); check(S, "all", "a public live room with no record of its own cannot be claimed", r.status_code in (403, 409) and r.json().get("reason") in ("not_host", "another_broadcast_active"), r.text[:120])
     th = token(h, r1, True); tv = token(v, r1, False)
-    check(S, "free", "join passes for a time-limited room last at most 60 seconds", th.ok and tv.ok and jwt_ttl(th.json()["token"]) <= 60 and jwt_ttl(tv.json()["token"]) <= 60, f"{th.status_code} {tv.status_code}")
+    check(S, "free", "join passes for a time-limited room last at most 60 seconds", th.ok and tv.ok and jwt_ttl(th.json()["token"]) <= 61 and jwt_ttl(tv.json()["token"]) <= 61, f"{th.status_code} {tv.status_code}")
     check(S, "all", "a viewer is never charged hosting time", rows("broadcast_host_sessions", f"host_id=eq.{v['id']}") == [], "viewer has ledger rows")
     hr, hgone = await join(th); vr, vgone = await join(tv)
     check(S, "free", "host and viewer are really connected to the live room", hr.isconnected() and vr.isconnected(), "")

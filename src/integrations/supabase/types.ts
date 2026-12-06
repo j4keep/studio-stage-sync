@@ -6547,6 +6547,25 @@ export type Database = {
         }
         Relationships: []
       }
+      yaj_selftest_scripts: {
+        Row: {
+          body: string
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       yajtv_live_comments: {
         Row: {
           created_at: string

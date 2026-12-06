@@ -21,6 +21,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.user_subscriptions) THEN RAISE EXCEPTION 'RELEASE2_TEST refuses to run: memberships exist'; END IF;
   IF EXISTS (SELECT 1 FROM public.broadcast_host_sessions WHERE ended_at IS NULL) THEN RAISE EXCEPTION 'RELEASE2_TEST refuses to run: a broadcast is open'; END IF;
   PERFORM set_config('request.jwt.claims', '{}', true);
+  -- The station limit is switched off in production (owner's decision); it is turned on only inside this transaction.
+  UPDATE public.membership_enforcement SET enforced = true WHERE feature = 'radio_station_count';
 
   -- ===== 0016 masked interview visibility =====
   INSERT INTO public.job_listings (employer_id, title, description, category, employment_type, status)
@@ -265,7 +267,7 @@ BEGIN
     DELETE FROM public.user_subscriptions WHERE user_id = other;
     IF c.tier <> 'free' THEN INSERT INTO public.user_subscriptions (user_id, plan_type, status, payment_status, start_date, end_date) VALUES (other, c.tier, 'active', 'paid', t - interval '1 day', t + interval '1 day'); END IF;
     DELETE FROM public.storage_usage_objects WHERE object_key LIKE 'fx-release-test/%';
-    SELECT public.yaj_supabase_storage_bytes(other) + COALESCE((SELECT sum(CASE WHEN status = 'confirmed' THEN actual_bytes ELSE reserved_bytes END) FROM public.storage_usage_objects WHERE user_id = other AND (status = 'confirmed' OR expires_at > clock_timestamp())), 0) INTO u0;
+    SELECT public.yaj_supabase_storage_bytes(other) + public.yaj_r2_charged_bytes(other, NULL) INTO u0;
     IF u0 >= c.lim THEN
       v := public.reserve_storage_bytes(other, 'fx-release-test/a', 1, true);
       IF NOT (v->>'allowed')::boolean AND v->>'reason' = 'allowance_exceeded' AND v->>'tier' = c.tier THEN okt := okt || ('storage/' || c.tier || ':already-over-' || c.lim || '-existing-files-counted-new-upload-refused'); ELSE badt := badt || ('storage/' || c.tier || '=' || v::text); END IF;
@@ -297,7 +299,7 @@ BEGIN
   v := public.yaj_my_extended_usage();
   PERFORM set_config('request.jwt.claims', '{}', true);
   IF ((v#>>'{storage,supabase_bytes}')::bigint = (r#>>'{storage,supabase_bytes}')::bigint + 123456 AND (v#>>'{storage,supabase_bytes}')::bigint = (SELECT COALESCE(sum((metadata->>'size')::bigint), 0) FROM storage.objects WHERE owner_id = n::text AND metadata->>'size' ~ '^[0-9]+$') AND NOT (v#>>'{storage,inventory_complete}')::boolean) IS TRUE THEN okt := okt || 'storage/free:existing-cloud-files-counted-by-owner'::text; ELSE badt := badt || ('storage/free:existing-cloud-files-counted-by-owner=' || COALESCE((v->'storage')::text, 'null')); END IF;
-  IF (NOT has_function_privilege('authenticated', 'public.reserve_storage_bytes(uuid,text,bigint,boolean)', 'execute') AND NOT has_function_privilege('authenticated', 'public.yaj_supabase_storage_bytes(uuid)', 'execute') AND NOT has_table_privilege('authenticated', 'public.storage_usage_objects', 'select,insert,update,delete')) IS TRUE THEN okt := okt || 'storage/free:clients-cannot-call-accounting'::text; ELSE badt := badt || ('storage/free:clients-cannot-call-accounting=' || COALESCE(('')::text, 'null')); END IF;
+  IF (NOT has_function_privilege('authenticated', 'public.reserve_storage_bytes(uuid,text,bigint,boolean,boolean)', 'execute') AND NOT has_function_privilege('authenticated', 'public.yaj_supabase_storage_bytes(uuid)', 'execute') AND NOT has_table_privilege('authenticated', 'public.storage_usage_objects', 'select,insert,update,delete')) IS TRUE THEN okt := okt || 'storage/free:clients-cannot-call-accounting'::text; ELSE badt := badt || ('storage/free:clients-cannot-call-accounting=' || COALESCE(('')::text, 'null')); END IF;
 
   -- ===== own-account usage summary =====
   st := NULL; BEGIN PERFORM public.yaj_my_extended_usage(); EXCEPTION WHEN OTHERS THEN st := SQLSTATE; END;

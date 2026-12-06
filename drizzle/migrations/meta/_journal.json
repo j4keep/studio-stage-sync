@@ -204,6 +204,20 @@
       "when": 1796568844207,
       "tag": "0028_cloud_storage_guard_allow_shrinking_replace",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796569558102,
+      "tag": "0029_selftest_script_store",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796569618636,
+      "tag": "0030_revoke_client_grants_on_service_tables",
+      "breakpoints": true
     }
   ]
 }

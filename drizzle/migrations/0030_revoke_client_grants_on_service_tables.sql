@@ -1,0 +1,1 @@
+REVOKE ALL ON public.membership_enforcement_overrides, public.yaj_scheduler_jobs, public.yaj_selftest_scripts FROM PUBLIC, anon, authenticated;
