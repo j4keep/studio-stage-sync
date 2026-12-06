@@ -92,13 +92,20 @@ Deno.serve(async (req) => {
     if (!decision.allow) return reply(decision.status, { error: decision.error, code: decision.code });
 
     let budgetExpiry: number | null = null;
-    if (Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on") {
+    {
+      // A room on the hosting ledger only admits people while its reservation is open, and with a 60-second pass.
+      // With the setting on, every broadcast room must be on the ledger; with it off, only rooms that were opened
+      // on the ledger (an account under a test override) are held to it, so other rooms behave as before.
       const kind=classifyRoom(room).kind;
       if(kind==="radio" || kind==="circle-live" || (kind==="legacy" && room.startsWith("pod_"))) {
-        const session=await one(admin.from("broadcast_host_sessions").select("host_id,expires_at,closing_at").eq("room",room).is("ended_at",null).maybeSingle());
-        budgetExpiry=Date.parse(session?.expires_at ?? "");
-        if(!session || session.closing_at || !Number.isFinite(budgetExpiry) || budgetExpiry-Date.now()<1000)
-          return reply(403,{error:"Broadcast is not active or hosting allowance expired.",code:"hosting_allowance_exhausted"});
+        const required=Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on";
+        const rows=await one(admin.from("broadcast_host_sessions").select("expires_at,closing_at,ended_at").eq("room",room).order("started_at",{ascending:false}).limit(1));
+        const last=(rows as Array<{expires_at:string;closing_at:string|null;ended_at:string|null}>|null)?.[0] ?? null;
+        if(required || last) {
+          budgetExpiry=Date.parse(last?.expires_at ?? "");
+          if(!last || last.ended_at || last.closing_at || !Number.isFinite(budgetExpiry) || budgetExpiry-Date.now()<1000)
+            return reply(403,{error:"Broadcast is not active or hosting allowance expired.",code:"hosting_allowance_exhausted"});
+        }
       }
     }
     const identity = await deriveIdentity(user.id, body?.identity);

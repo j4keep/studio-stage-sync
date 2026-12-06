@@ -43,7 +43,11 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ success: false, error: `Delete failed: ${r2Response.status}` }), { status: r2Response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     await r2Response.text();
-    await releaseStorage(key);
+    // Space is given back only once R2 itself confirms the object is gone.
+    const check = await client.fetch(requestUrl, { method: 'HEAD' });
+    await check.body?.cancel();
+    if (check.status === 404) await releaseStorage(key);
+    else console.error('delete not confirmed by storage', check.status);
     console.log('Delete successful:', key);
 
     return new Response(JSON.stringify({ success: true, key }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });

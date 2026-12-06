@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { overrideOn } from "./enforcement.ts";
 
 /** Request quotas are enabled by default for these four audited endpoints only. */
 const QUOTA_FEATURES = new Set(["ask-yaj", "yaj-image", "yaj-jobs-ai", "yaj-document"]);
@@ -71,7 +72,7 @@ export async function requireAiUser(
   feature: string,
   corsHeaders: Record<string, string>,
 ): Promise<Response | { userId: string | null }> {
-  const enforce = quotaEnforced(feature);
+  let enforce = quotaEnforced(feature);
   let userId: string | null = null;
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
@@ -82,6 +83,8 @@ export async function requireAiUser(
       const { data } = await userClient.auth.getClaims(auth.slice(7));
       if (data?.claims?.role === "authenticated") userId = (data.claims.sub as string) ?? null;
     }
+    // A per-account test override applies the limit to that account only; the reservation then writes the usage row.
+    if (!enforce && QUOTA_FEATURES.has(feature) && await overrideOn(userId, "ai_requests")) enforce = true;
     if (!enforce) {
       const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
       if (svc && userId) {
@@ -106,7 +109,7 @@ export async function requireAiFeature(
   feature: string,
   corsHeaders: Record<string, string>,
 ): Promise<Response | null> {
-  if (!quotaEnforced(feature)) {
+  if (!quotaEnforced(feature) && !(QUOTA_FEATURES.has(feature) && await overrideOn(userId, "ai_requests"))) {
     try {
       const url = Deno.env.get("SUPABASE_URL");
       const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");

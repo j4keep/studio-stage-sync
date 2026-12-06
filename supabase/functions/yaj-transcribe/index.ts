@@ -1,5 +1,5 @@
 import { requireAiUser } from "../_shared/ai-guard.ts";
-import { holdVoice, settleVoice, voiceEnforced, wavSeconds } from "../_shared/voice-allowance.ts";
+import { holdVoice, settleVoice, voiceEnforcedFor, wavSeconds } from "../_shared/voice-allowance.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -45,7 +45,7 @@ serve(async (req) => {
 
     // Voice allowance (opt-in): the length is measured from the uploaded bytes, never from what the caller says.
     let seconds = 0;
-    if (voiceEnforced()) {
+    if (await voiceEnforcedFor(guard.userId)) {
       seconds = (mime.includes("wav") ? wavSeconds(bytes) : null) ?? 0;
       if (!seconds) {
         return new Response(JSON.stringify({ error: "Unsupported audio payload.", code: "audio_unmeasurable" }), {

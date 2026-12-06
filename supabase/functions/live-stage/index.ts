@@ -13,6 +13,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.23.8";
 import { classifyRoom, validRoomName } from "../_shared/livekit-access.ts";
+import { overrideOn } from "../_shared/enforcement.ts";
 
 const Body = z.object({
   action: z.enum(["open", "request", "screen", "unscreen", "admit", "decline", "revoke", "end"]),
@@ -55,7 +56,8 @@ Deno.serve(async (req) => {
       return data as Record<string, unknown>;
     };
 
-    const budgetEnabled = Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on";
+    // Hosting time applies when the secret is on, or to one account under an expiring test override.
+    const budgetEnabled = Deno.env.get("LIVE_HOST_ALLOWANCE_ENFORCE") === "on" || await overrideOn(me, "live_hosting");
     let budget: Record<string, unknown> | null = null;
     let result: Record<string, unknown>;
     if (action === "open") {
@@ -74,7 +76,9 @@ Deno.serve(async (req) => {
       if (!kind || !requestId) return reply(400, { ok: false, reason: "invalid_request" });
       result = await rpc("live_stage_request", { p_user: me, p_room: room, p_kind: kind, p_request_id: requestId });
     } else if (action === "end") {
-      result = budgetEnabled ? await rpc("yaj_begin_broadcast_close",{p_host:me,p_room:room}) : await rpc("live_stage_end", { p_host: me, p_room: room });
+      // A room that was opened on the hosting ledger is always closed through it, whatever the setting is now.
+      result = await rpc("yaj_begin_broadcast_close", { p_host: me, p_room: room });
+      if (result.ok !== true && result.reason === "no_live_session") result = await rpc("live_stage_end", { p_host: me, p_room: room });
     } else {
       // The account id is the part of a LiveKit identity before "~"; only revoke may name a person that way.
       const target = action === "revoke" && identity ? identity.split("~")[0] : null;
@@ -86,7 +90,7 @@ Deno.serve(async (req) => {
     }
     if (result.ok !== true) {
       const reason = String(result.reason ?? "refused");
-      return reply(reason === "not_host" ? 403 : reason === "room_not_found" ? 404 : 409, { ok: false, reason });
+      return reply(reason === "not_host" ? 403 : reason === "room_not_found" ? 404 : 409, { ok: false, reason, ...(result.resets_at ? { resets_at: result.resets_at } : {}) });
     }
 
     // Apply the decision to connections that already exist. The database result stands even if this part fails;

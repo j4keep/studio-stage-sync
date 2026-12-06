@@ -1,5 +1,5 @@
 import { requireAiUser } from "../_shared/ai-guard.ts";
-import { holdVoice, mp3Seconds, settleVoice, speechBoundSeconds, voiceEnforced } from "../_shared/voice-allowance.ts";
+import { holdVoice, mp3Seconds, settleVoice, speechBoundSeconds, voiceEnforcedFor } from "../_shared/voice-allowance.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -38,7 +38,7 @@ serve(async (req) => {
 
     // Voice allowance (opt-in): hold an upper bound for this text now, then settle to the length of the audio produced.
     const bound = speechBoundSeconds(spoken.length);
-    if (voiceEnforced()) {
+    if (await voiceEnforcedFor(guard.userId)) {
       const hold = await holdVoice(guard.userId, "speech", bound, corsHeaders);
       if (hold instanceof Response) return hold;
       holdId = hold.id;

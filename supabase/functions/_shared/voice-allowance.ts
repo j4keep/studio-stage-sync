@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { overrideOn } from "./enforcement.ts";
 
 /**
  * Voice allowance in measured seconds. On by default; explicit off is rollback.
@@ -13,6 +14,10 @@ export function voiceEnforced(raw: string | undefined = Deno.env.get(VOICE_ENV))
   return raw === undefined || raw === "on";
 }
 
+/** The secret decides for everyone; a per-account test override can apply the allowance to one account while it is off. */
+export async function voiceEnforcedFor(userId: string | null): Promise<boolean> {
+  return voiceEnforced() || await overrideOn(userId, "ai_voice");
+}
 function tag(b: Uint8Array, at: number): string {
   return String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
 }

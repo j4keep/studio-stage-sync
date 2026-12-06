@@ -183,6 +183,27 @@
       "when": 1796565568446,
       "tag": "0025_combined_storage_admission",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796568254005,
+      "tag": "0026_final_storage_broadcast_teen_enforcement",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796568490398,
+      "tag": "0027_broadcast_scheduler_wake_on_open",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796568844207,
+      "tag": "0028_cloud_storage_guard_allow_shrinking_replace",
+      "breakpoints": true
     }
   ]
 }

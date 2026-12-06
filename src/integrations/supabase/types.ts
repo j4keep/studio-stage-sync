@@ -601,9 +601,11 @@ export type Database = {
       }
       broadcast_host_sessions: {
         Row: {
+          closing_at: string | null
           disconnected_at: string | null
           ended_at: string | null
           expires_at: string
+          host_absent_at: string | null
           host_id: string
           id: string
           room: string
@@ -611,18 +613,22 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          closing_at?: string | null
           disconnected_at?: string | null
           ended_at?: string | null
           expires_at: string
+          host_absent_at?: string | null
           host_id: string
           id?: string
           room: string
           started_at: string
         }
         Update: {
+          closing_at?: string | null
           disconnected_at?: string | null
           ended_at?: string | null
           expires_at?: string
+          host_absent_at?: string | null
           host_id?: string
           id?: string
           room?: string
@@ -3646,6 +3652,28 @@ export type Database = {
         }
         Relationships: []
       }
+      membership_enforcement_overrides: {
+        Row: {
+          created_at: string
+          expires_at: string
+          feature: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          feature: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          feature?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           content: string | null
@@ -5502,6 +5530,7 @@ export type Database = {
           reserved_bytes: number
           status: string
           updated_at: string
+          url_expires_at: string | null
           user_id: string
         }
         ComputedFields: never
@@ -5513,6 +5542,7 @@ export type Database = {
           reserved_bytes?: number
           status: string
           updated_at?: string
+          url_expires_at?: string | null
           user_id: string
         }
         Update: {
@@ -5523,6 +5553,7 @@ export type Database = {
           reserved_bytes?: number
           status?: string
           updated_at?: string
+          url_expires_at?: string | null
           user_id?: string
         }
         Relationships: []
@@ -6500,6 +6531,22 @@ export type Database = {
         }
         Relationships: []
       }
+      yaj_scheduler_jobs: {
+        Row: {
+          job_id: number
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          job_id: number
+          name: string
+        }
+        Update: {
+          job_id?: number
+          name?: string
+        }
+        Relationships: []
+      }
       yajtv_live_comments: {
         Row: {
           created_at: string
@@ -6935,6 +6982,7 @@ export type Database = {
           p_bytes: number
           p_enforce: boolean
           p_key: string
+          p_signed?: boolean
           p_user_id: string
         }
         Returns: Json
@@ -7009,6 +7057,18 @@ export type Database = {
       }
       yaj_age_band_from_dob: { Args: { dob: string }; Returns: string }
       yaj_age_from_dob: { Args: { dob: string }; Returns: number }
+      yaj_begin_broadcast_close: {
+        Args: { p_host: string; p_room: string }
+        Returns: Json
+      }
+      yaj_broadcast_clamp_expiry: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      yaj_budgeted_stage_open: {
+        Args: { p_host: string; p_room: string }
+        Returns: Json
+      }
       yaj_can_read_resume: { Args: { p_name: string }; Returns: boolean }
       yaj_can_view_circle_content: {
         Args: { _content_id: string; _user_id: string }
@@ -7077,6 +7137,14 @@ export type Database = {
       yaj_employer_update_application: {
         Args: { p_id: string; p_invite?: Json; p_status: string }
         Returns: Json
+      }
+      yaj_enforcement_override: {
+        Args: { p_feature: string; p_user: string }
+        Returns: boolean
+      }
+      yaj_feature_enforced: {
+        Args: { p_feature: string; p_user: string }
+        Returns: boolean
       }
       yaj_follows_circle_owner: {
         Args: { _circle_id: string; _user_id: string }
@@ -7163,7 +7231,32 @@ export type Database = {
         Returns: Json
       }
       yaj_pro_tools_access: { Args: Record<PropertyKey, never>; Returns: Json }
+      yaj_r2_charged_bytes: {
+        Args: { p_except_key: string; p_user: string }
+        Returns: number
+      }
+      yaj_r2_row_charge: {
+        Args: {
+          p_actual: number
+          p_at: string
+          p_reserved: number
+          p_status: string
+          p_url: string
+        }
+        Returns: number
+      }
       yaj_social_usage: { Args: { p_reserve?: boolean }; Returns: Json }
+      yaj_storage_reconcile_apply: {
+        Args: { p_bytes: number; p_found: boolean; p_key: string }
+        Returns: string
+      }
+      yaj_storage_reconcile_due: {
+        Args: { p_limit: number }
+        Returns: {
+          object_key: string
+          user_id: string
+        }[]
+      }
       yaj_supabase_storage_bytes: { Args: { p_user: string }; Returns: number }
       yaj_upsert_circle_content: {
         Args: { p_row: Json }

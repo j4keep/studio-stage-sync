@@ -1,6 +1,6 @@
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { authorizeR2Key, requireR2User } from "../_shared/r2-access.ts";
-import { allowanceEnforced, allowanceResponse, confirmStorage, MAX_SINGLE_PUT_BYTES, reserveStorage } from "../_shared/storage-allowance.ts";
+import { allowanceResponse, confirmStorage, MAX_SINGLE_PUT_BYTES, reserveStorage, storageEnforcedFor, storedSize } from "../_shared/storage-allowance.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -57,8 +57,8 @@ Deno.serve(async (req) => {
     // After a direct upload: read the stored size from R2 itself and record it.
     if (body.action === 'confirm') {
       const head = await client.fetch(r2Url, { method: 'HEAD' });
-      const stored = Number(head.headers.get('content-length'));
-      if (!head.ok || !Number.isSafeInteger(stored)) {
+      const stored = head.ok ? storedSize(head) : null;
+      if (stored === null) {
         return new Response(JSON.stringify({ success: false, error: 'File not found' }), {
           status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
@@ -77,16 +77,16 @@ Deno.serve(async (req) => {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
-    if (size === null && allowanceEnforced()) {
+    if (size === null && await storageEnforcedFor(user.userId)) {
       return new Response(JSON.stringify({ success: false, error: 'size is required', code: 'size_required' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
-    const reservation = await reserveStorage(user.userId, key, size ?? 0);
+    const reservation = await reserveStorage(user.userId, key, size ?? 0, { signed: true });
     if (reservation.refused) return allowanceResponse(reservation, corsHeaders);
 
-    // Create a signed PUT request (valid for 1 hour)
-    const signed = await client.sign(new Request(r2Url, {
+    // Create a signed PUT request, valid for exactly one hour (the ledger holds the size for that hour plus a margin).
+    const signed = await client.sign(new Request(`${r2Url}?X-Amz-Expires=3600`, {
       method: 'PUT',
       headers: {
         'Content-Type': contentType || 'application/octet-stream',

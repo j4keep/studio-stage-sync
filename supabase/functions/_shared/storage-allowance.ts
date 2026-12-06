@@ -26,16 +26,40 @@ function withTimeout<T>(work: PromiseLike<T>, ms = 5000): Promise<T> {
   ]);
 }
 
+/** True when the storage limit applies to this account: the secret, the database switch, or a per-account test override. */
+export async function storageEnforcedFor(userId: string): Promise<boolean> {
+  if (allowanceEnforced()) return true;
+  try {
+    const { data, error } = await withTimeout(service().rpc("yaj_feature_enforced", { p_feature: "storage_bytes", p_user: userId }));
+    return !error && data === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Size R2 reports for an object, or null when the response does not state one. A missing header is never read as 0. */
+export function storedSize(head: Response): number | null {
+  const raw = head.headers.get("content-length");
+  if (raw === null || !/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
 export type Reservation = { refused: null } | { refused: "exceeded" | "unavailable"; detail?: Record<string, unknown> };
 
 /** Reserves bytes for one object before it is written. Only refuses when enforcement is on. */
-export async function reserveStorage(userId: string, key: string, bytes: number, enforce = allowanceEnforced()): Promise<Reservation> {
+export async function reserveStorage(
+  userId: string, key: string, bytes: number, opts: { signed?: boolean; enforce?: boolean } = {},
+): Promise<Reservation> {
+  const enforce = opts.enforce ?? allowanceEnforced();
   try {
+    // p_signed marks a reservation behind a signed upload link: its size stays held until the link can no longer be used.
     const { data, error } = await withTimeout(service().rpc("reserve_storage_bytes", {
-      p_user_id: userId, p_key: key, p_bytes: bytes, p_enforce: enforce,
+      p_user_id: userId, p_key: key, p_bytes: bytes, p_enforce: enforce, p_signed: opts.signed === true,
     }));
     if (error) throw error;
-    if (data?.allowed !== true && (enforce || data?.reason === "key_recorded_for_another_account")) return { refused: "exceeded", detail: data ?? {} };
+    // The database also enforces for its own switch and for per-account test overrides, and says so in "enforced".
+    if (data?.allowed !== true && (enforce || data?.enforced === true || data?.reason === "key_recorded_for_another_account")) return { refused: "exceeded", detail: data ?? {} };
     return { refused: null };
   } catch (e) {
     console.error("storage reservation failed", e);
@@ -55,6 +79,7 @@ export async function confirmStorage(userId: string, key: string, actualBytes: n
   }
 }
 
+/** Drops the record for a key that is proven absent. The database keeps the hold while an upload link for it is still usable. */
 export async function releaseStorage(key: string): Promise<void> {
   try {
     const { error } = await withTimeout(service().rpc("release_storage_object", { p_key: key }));

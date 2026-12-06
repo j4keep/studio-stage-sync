@@ -1,6 +1,6 @@
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { authorizeR2Key, requireR2User } from "../_shared/r2-access.ts";
-import { allowanceResponse, confirmStorage, releaseStorage, reserveStorage } from "../_shared/storage-allowance.ts";
+import { allowanceResponse, confirmStorage, releaseStorage, reserveStorage, storedSize } from "../_shared/storage-allowance.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,8 +14,10 @@ const BUCKET = 'wheuat-media';
 async function settleFailedWrite(client: AwsClient, url: string, userId: string, key: string) {
   try {
     const head = await client.fetch(url, { method: 'HEAD' });
-    const stored = Number(head.headers.get('content-length'));
-    if (head.ok && Number.isSafeInteger(stored)) await confirmStorage(userId, key, stored);
+    const stored = head.ok ? storedSize(head) : null;
+    await head.body?.cancel();
+    // Only a proven size or a proven absence changes the ledger; anything else leaves the hold in place for the worker.
+    if (stored !== null) await confirmStorage(userId, key, stored);
     else if (head.status === 404) await releaseStorage(key);
   } catch (e) {
     console.error('storage settle failed', e);
@@ -76,8 +78,9 @@ Deno.serve(async (req) => {
       });
 
       if (!r2Response.ok) {
-        // A lost create-only race leaves only a reservation, which expires by itself; the object is someone else's.
-        if (r2Response.status !== 412) await settleFailedWrite(client, url, user.userId, key);
+        // A lost create-only race: the object is someone else's, so the hold made for this request is dropped.
+        if (r2Response.status === 412) await releaseStorage(key);
+        else await settleFailedWrite(client, url, user.userId, key);
         if (r2Response.status === 412) {
           await r2Response.text();
           return new Response(JSON.stringify({ success: false, error: 'A file with this name already exists', code: 'already_exists' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -147,8 +150,9 @@ Deno.serve(async (req) => {
     });
 
     if (!r2Response.ok) {
-      // A lost create-only race leaves only a reservation, which expires by itself; the object is someone else's.
-      if (r2Response.status !== 412) await settleFailedWrite(client, url, user.userId, key);
+      // A lost create-only race: the object is someone else's, so the hold made for this request is dropped.
+      if (r2Response.status === 412) await releaseStorage(key);
+      else await settleFailedWrite(client, url, user.userId, key);
       if (r2Response.status === 412) {
         await r2Response.text();
         return new Response(JSON.stringify({ success: false, error: 'A file with this name already exists', code: 'already_exists' }), { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
