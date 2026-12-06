@@ -127,6 +127,13 @@
       "when": 1796516229954,
       "tag": "0017_private_resume_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796516229955,
+      "tag": "0018_deleted_account_relationship_cleanup",
+      "breakpoints": true
     }
   ]
 }
